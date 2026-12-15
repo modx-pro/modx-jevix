@@ -171,6 +171,20 @@ class PluginTest extends PHPUnit\Framework\TestCase
         self::assertSame('tv', $resource->tvs['content']);
     }
 
+    public function testTvSaveFailureIsLogged(): void
+    {
+        $modx = new modX();
+        $modx->templateVars = ['intro' => 1];
+        $resource = new modResource();
+        $modx->resourceForTvLookup = $resource;
+        $resource->tvs = ['intro' => 'hi <script>x</script> there'];
+        $resource->setTVValueResult = false;
+
+        $this->runPlugin($resource, ['fields' => 'intro'], $modx);
+
+        self::assertStringContainsString('could not save TV value', implode("\n", $modx->loggedMessages()));
+    }
+
     public function testMissingResourceIsNoOp(): void
     {
         self::assertNull($this->runPlugin(null, ['fields' => 'content'], null, false));

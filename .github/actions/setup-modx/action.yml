@@ -8,6 +8,18 @@ inputs:
   modx-sha256:
     description: Expected SHA256 of modx-<version>-pl.zip
     required: true
+  directory:
+    description: Installation directory inside the workspace (default modx)
+    required: false
+    default: modx
+  database:
+    description: Database name to install into (default modx)
+    required: false
+    default: modx
+  table-prefix:
+    description: Table prefix (default modx_)
+    required: false
+    default: modx_
 
 runs:
   using: composite
@@ -18,25 +30,25 @@ runs:
         curl -fsSL -o modx.zip https://modx.s3.amazonaws.com/releases/${{ inputs.modx-version }}/modx-${{ inputs.modx-version }}-pl.zip
         echo "${{ inputs.modx-sha256 }}  modx.zip" | sha256sum -c -
         unzip -q modx.zip
-        mv modx-${{ inputs.modx-version }}-pl modx
+        mv modx-${{ inputs.modx-version }}-pl ${{ inputs.directory }}
         rm modx.zip
 
     - name: Install MODX (CLI)
       shell: bash
-      working-directory: modx
+      working-directory: ${{ inputs.directory }}
       run: |
-        MODX_ROOT="${GITHUB_WORKSPACE}/modx"
+        MODX_ROOT="${GITHUB_WORKSPACE}/${{ inputs.directory }}"
         cat > setup/config.xml <<XML
         <modx>
           <database_type>mysql</database_type>
           <database_server>127.0.0.1</database_server>
-          <database>modx</database>
+          <database>${{ inputs.database }}</database>
           <database_user>root</database_user>
           <database_password>root</database_password>
           <database_connection_charset>utf8mb4</database_connection_charset>
           <database_charset>utf8mb4</database_charset>
           <database_collation>utf8mb4_unicode_ci</database_collation>
-          <table_prefix>modx_</table_prefix>
+          <table_prefix>${{ inputs.table-prefix }}</table_prefix>
           <https_port>443</https_port>
           <http_host>localhost</http_host>
           <inplace>0</inplace>

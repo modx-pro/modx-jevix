@@ -31,11 +31,16 @@ if (!class_exists('modResource')) {
             return array_key_exists($name, $this->tvs) ? $this->tvs[$name] : null;
         }
 
+        /** @var bool What setTVValue() should return (failure-path tests). */
+        public $setTVValueResult = true;
+
         public function setTVValue($name, $value)
         {
-            $this->tvs[$name] = $value;
+            if ($this->setTVValueResult) {
+                $this->tvs[$name] = $value;
+            }
 
-            return true;
+            return $this->setTVValueResult;
         }
 
         public function save()

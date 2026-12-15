@@ -83,6 +83,93 @@ jobs:
           python3 _build/ci/verify-package.py _packages/jevix-*.transport.zip
           (cd _packages && sha256sum jevix-*.transport.zip > SHA256SUMS && cat SHA256SUMS)
 
+      - name: Cross-install release package on MODX 3.2.4
+        run: mysql -h127.0.0.1 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS modx3;"
+
+      - name: Setup MODX 3.2.4 (cross-install target)
+        uses: ./.github/actions/setup-modx
+        with:
+          modx-version: "3.2.4"
+          modx-sha256: "2f594240d58c1c003de89eb5f50f615ee177ec624f48d8494476197048b7adc2"
+          directory: "modx3"
+          database: "modx3"
+          table-prefix: "modx3_"
+
+      - name: Install release package on MODX 3 and render
+        run: |
+          cp _packages/jevix-*.transport.zip modx3/core/packages/
+          cat > ci-cross-install.php <<'PHP'
+          <?php
+          $base = getenv('GITHUB_WORKSPACE') . '/modx3/';
+          require $base . 'core/model/modx/modx.class.php';
+          $modx = new modX();
+          $modx->initialize('mgr');
+          $zips = glob($base . 'core/packages/jevix-*.transport.zip');
+          if (empty($zips)) {
+              fwrite(STDERR, "ERROR: release zip not found in packages\n");
+              exit(1);
+          }
+          $signature = basename($zips[0], '.transport.zip');
+          $sig = explode('-', $signature);
+          $versionSignature = explode('.', $sig[1]);
+          $package = $modx->getObject('transport.modTransportPackage', ['signature' => $signature]);
+          if (!$package) {
+              $package = $modx->newObject('transport.modTransportPackage');
+              $package->set('signature', $signature);
+              $package->fromArray([
+                  'created' => date('Y-m-d h:i:s'),
+                  'updated' => null,
+                  'state' => 1,
+                  'workspace' => 1,
+                  'provider' => 0,
+                  'source' => $signature . '.transport.zip',
+                  'package_name' => 'Jevix',
+                  'version_major' => $versionSignature[0],
+                  'version_minor' => !empty($versionSignature[1]) ? $versionSignature[1] : 0,
+                  'version_patch' => !empty($versionSignature[2]) ? $versionSignature[2] : 0,
+              ]);
+              if (!empty($sig[2])) {
+                  $r = preg_split('/([0-9]+)/', $sig[2], -1, PREG_SPLIT_DELIM_CAPTURE);
+                  $package->set('release', $r[0]);
+                  $package->set('release_index', isset($r[1]) ? $r[1] : '0');
+              }
+              $package->save();
+          }
+          if (!$package->install()) {
+              fwrite(STDERR, "ERROR: cross-install of release package on MODX 3 failed\n");
+              exit(1);
+          }
+          $modx->runProcessor('system/clearcache');
+          $modx2 = new modX();
+          $modx2->initialize('web');
+          if (!$modx2->getObject('modSnippet', ['name' => 'Jevix'])) {
+              fwrite(STDERR, "ERROR: snippet missing after cross-install\n");
+              exit(1);
+          }
+          $resource = $modx2->newObject('modResource');
+          $resource->fromArray([
+              'pagetitle' => 'Jevix cross-install smoke (MODX 3)',
+              'content' => "[[Jevix? &input=`<b>ok</b> <script>alert(1)</script> www.example.com` &cfgAllowTags=`p,b,a` &cfgAllowTagParams=`{\"a\":[\"href\"]}`]]",
+              'template' => 0,
+              'published' => 1,
+          ]);
+          if (!$resource->save()) {
+              fwrite(STDERR, "ERROR: could not save cross smoke resource\n");
+              exit(1);
+          }
+          echo $resource->get('id');
+          PHP
+          php ci-cross-install.php > cross-resource-id.txt
+          cat cross-resource-id.txt
+          (cd modx3 && php -S 127.0.0.1:8080 > /tmp/php-server.log 2>&1 & echo $! > /tmp/php-server.pid)
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8080/ && break || sleep 1; done
+          curl -fsS "http://127.0.0.1:8080/index.php?id=$(cat cross-resource-id.txt)" -o cross-smoke.html
+          cat cross-smoke.html
+          grep -q '<b>ok</b>' cross-smoke.html
+          grep -q 'href="http://www.example.com"' cross-smoke.html
+          ! grep -q 'alert(1)' cross-smoke.html
+          echo "OK: release package cross-installed and rendered on MODX 3"
+
       - name: Prepare release notes
         env:
           TAG_NAME: ${{ github.ref_name }}

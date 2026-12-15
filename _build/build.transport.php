@@ -72,13 +72,29 @@ foreach (['phpunit.xml.dist', '.phpunit.result.cache'] as $devFile) {
     }
 }
 $modx->log(modX::LOG_LEVEL_INFO, 'Staged package sources in ' . $stagingPath);
-$builder = new modPackageBuilder($modx);
+// MODX 3 uses namespaced transport classes (with its own composer
+// autoloader); MODX 2.x uses the legacy global class loaded above.
+$builderClass = 'modPackageBuilder';
+if (!class_exists($builderClass, false) && is_file(MODX_CORE_PATH . 'vendor/autoload.php')) {
+    require_once MODX_CORE_PATH . 'vendor/autoload.php';
+}
+if (class_exists('MODX\\Revolution\\Transport\\modPackageBuilder')) {
+    $builderClass = 'MODX\\Revolution\\Transport\\modPackageBuilder';
+}
+// Vehicle classes are namespaced in MODX 3 (xPDO 3) and global in MODX 2.x.
+$fileVehicleClass = class_exists('xPDO\\Transport\\xPDOFileVehicle') ? 'xPDO\\Transport\\xPDOFileVehicle' : 'xPDOFileVehicle';
+$objectVehicleClass = class_exists('xPDO\\Transport\\xPDOObjectVehicle') ? 'xPDO\\Transport\\xPDOObjectVehicle' : 'xPDOObjectVehicle';
+if (!class_exists($builderClass, false)) {
+    $modx->log(modX::LOG_LEVEL_ERROR, 'Transport package builder class "' . $builderClass . '" not found; neither MODX 2.x nor MODX 3.x transport classes are available.');
+    exit(1);
+}
+$builder = new $builderClass($modx);
 $builder->createPackage(PKG_NAME_LOWER, PKG_VERSION, PKG_RELEASE);
 $builder->registerNamespace(PKG_NAME_LOWER, false, true, PKG_NAMESPACE_PATH);
 $modx->log(modX::LOG_LEVEL_INFO, 'Created Transport Package and Namespace.');
 
 $attributes = [
-    'vehicle_class' => 'xPDOFileVehicle',
+    'vehicle_class' => $fileVehicleClass,
 ];
 $data = [
     'source' => $stagingPath,
@@ -99,7 +115,7 @@ $builder->putVehicle($vehicle);
 // Add snippets
 if (defined('BUILD_SNIPPET_UPDATE')) {
     $attributes = [
-        'vehicle_class' => 'xPDOObjectVehicle',
+        'vehicle_class' => $objectVehicleClass,
         xPDOTransport::PRESERVE_KEYS => false,
         xPDOTransport::UPDATE_OBJECT => BUILD_SNIPPET_UPDATE,
         xPDOTransport::UNIQUE_KEY => 'name',
@@ -118,7 +134,7 @@ if (defined('BUILD_SNIPPET_UPDATE')) {
 $systemSettings = require $sources['data'] . 'transport.systemsettings.php';
 foreach ($systemSettings as $setting) {
     $vehicle = $builder->createVehicle($setting, [
-        'vehicle_class' => 'xPDOObjectVehicle',
+        'vehicle_class' => $objectVehicleClass,
         xPDOTransport::PRESERVE_KEYS => true,
         // Never overwrite an existing setting on upgrade: the value is
         // user-owned configuration (e.g. jevix_preset set in the manager).
@@ -178,7 +194,12 @@ if (defined('PKG_AUTO_INSTALL') && PKG_AUTO_INSTALL) {
     }
 
     if ($package->install()) {
-        $modx->runProcessor('system/clearcache');
+        // MODX 3 processors are classes (legacy lowercase path strings do
+        // not resolve on case-sensitive filesystems); MODX 2.x uses them.
+        $clearCacheProcessor = class_exists('MODX\\Revolution\\Processors\\System\\ClearCache')
+            ? 'MODX\\Revolution\\Processors\\System\\ClearCache'
+            : 'system/clearcache';
+        $modx->runProcessor($clearCacheProcessor);
     }
 }
 if (!empty($_GET['download'])) {
