@@ -70,6 +70,9 @@ if (!class_exists('modX')) {
         /** @var bool What loadClass() should return (failure-path tests). */
         public $loadClassResult = true;
 
+        /** @var array<string, mixed> System settings for getOption(). */
+        public $settings = [];
+
         public function __construct()
         {
             $this->lexicon = new FakeLexicon();
@@ -94,6 +97,11 @@ if (!class_exists('modX')) {
         {
             // ModxJevix is already loaded by the test bootstrap.
             return $this->loadClassResult;
+        }
+
+        public function getOption($key, $options = null, $default = null, $skipEmpty = false)
+        {
+            return array_key_exists($key, $this->settings) ? $this->settings[$key] : $default;
         }
 
         public function loggedMessages()

@@ -114,6 +114,21 @@ if (defined('BUILD_SNIPPET_UPDATE')) {
     $modx->log(modX::LOG_LEVEL_INFO, 'Packaged in ' . count($snippets) . ' snippets.');
 }
 
+// Add system settings
+$systemSettings = require $sources['data'] . 'transport.systemsettings.php';
+foreach ($systemSettings as $setting) {
+    $vehicle = $builder->createVehicle($setting, [
+        'vehicle_class' => 'xPDOObjectVehicle',
+        xPDOTransport::PRESERVE_KEYS => true,
+        // Never overwrite an existing setting on upgrade: the value is
+        // user-owned configuration (e.g. jevix_preset set in the manager).
+        xPDOTransport::UPDATE_OBJECT => false,
+        xPDOTransport::UNIQUE_KEY => 'key',
+    ]);
+    $builder->putVehicle($vehicle);
+}
+$modx->log(modX::LOG_LEVEL_INFO, 'Packaged in ' . count($systemSettings) . ' system settings.');
+
 // Now pack in the license file, readme and setup options
 $builder->setPackageAttributes([
     'changelog' => file_get_contents($sources['root'] . 'CHANGELOG.md'),

@@ -363,6 +363,125 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
         self::assertStringContainsString('Jevix errors', implode("\n", $modx->loggedMessages()));
     }
 
+    public function testCommentsPresetStripsTablesAndHeadings(): void
+    {
+        $jevix = $this->jevix(['preset' => 'comments']);
+        $out = $jevix->process('<h1>T</h1><table><tr><td>c</td></tr></table><p>ok</p>');
+
+        self::assertStringNotContainsString('<h1', $out);
+        self::assertStringNotContainsString('<table', $out);
+        self::assertStringContainsString('<p>ok</p>', $out);
+    }
+
+    public function testExplicitConfigOverridesPreset(): void
+    {
+        $jevix = $this->jevix([
+            'preset' => 'strict',
+            'cfgAllowTags' => 'p,b',
+        ]);
+
+        self::assertSame('<b>x</b>y', $jevix->process('<b>x</b><i>y</i>'));
+    }
+
+    public function testSystemSettingPresetIsUsedWhenPresetOmitted(): void
+    {
+        $this->modx->settings = ['jevix_preset' => 'comments'];
+        $jevix = $this->jevix([]);
+        $out = $jevix->process('<table><tr><td>c</td></tr></table><p>ok</p>');
+
+        self::assertStringNotContainsString('<table', $out);
+        self::assertStringContainsString('<p>ok</p>', $out);
+    }
+
+    public function testUnknownPresetIsLoggedAndIgnored(): void
+    {
+        $jevix = $this->jevix([
+            'preset' => 'no-such-preset',
+            'cfgAllowTags' => 'p',
+        ]);
+
+        self::assertSame('x', $jevix->process('x'));
+        self::assertStringContainsString('unknown preset', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testArticlePresetIsNoOpOverlay(): void
+    {
+        $jevix = $this->jevix([
+            'preset' => 'article',
+            'cfgAllowTags' => 'p',
+        ]);
+
+        self::assertSame('x', $jevix->process('<b>x</b>'));
+    }
+
+    public function testPresetAppliesOverShippedSnippetDefaults(): void
+    {
+        // Real snippet calls always carry the shipped property defaults;
+        // the preset must still take effect for values the caller did
+        // not customize (caught by the MODX build-smoke rehearsal).
+        $config = jevixDefaultConfig();
+        $config['preset'] = 'comments';
+        $jevix = $this->jevix($config);
+
+        $out = $jevix->process('<table><tr><td>c</td></tr></table><p>ok</p>');
+        self::assertStringNotContainsString('<table', $out);
+        self::assertStringContainsString('<p>ok</p>', $out);
+
+        // Article-only behaviours that the preset does not define must not
+        // leak in through untouched shipped defaults: no YouTube iframe
+        // conversion (video is not even allowed), and no exception noise
+        // from article childs rules referencing disallowed tags.
+        $out = $jevix->process('<video>https://youtu.be/abc123XYZ_-</video><ul><li>i</li></ul>');
+        self::assertStringNotContainsString('<iframe', $out);
+        self::assertStringNotContainsString('Jevix exception', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testArrayFormOfDefaultAllowTagsStillLosesToPreset(): void
+    {
+        $config = jevixDefaultConfig();
+        $config['cfgAllowTags'] = array_map('trim', explode(',', $config['cfgAllowTags']));
+        $config['preset'] = 'comments';
+        $jevix = $this->jevix($config);
+
+        self::assertStringNotContainsString('<table', $jevix->process('<table><tr><td>c</td></tr></table>'));
+    }
+
+    public function testNonStringPresetIsLoggedAndDoesNotFallBackToSystemSetting(): void
+    {
+        $this->modx->settings = ['jevix_preset' => 'comments'];
+        $jevix = $this->jevix([
+            'preset' => 123,
+            'cfgAllowTags' => 'table,p',
+        ]);
+
+        $out = $jevix->process('<table><tr><td>c</td></tr></table>');
+        self::assertStringContainsString('<table', $out);
+        self::assertStringContainsString('unknown preset', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testUppercasePresetNameIsAccepted(): void
+    {
+        $jevix = $this->jevix(['preset' => 'COMMENTS']);
+
+        self::assertStringNotContainsString('<table', $jevix->process('<table><tr><td>c</td></tr></table>'));
+    }
+
+    public function testArticlePresetMatchesShippedDefaults(): void
+    {
+        $method = new ReflectionMethod('ModxJevix', 'getPresetConfig');
+        $article = $method->invoke($this->jevix([]), 'article');
+        $defaults = jevixDefaultConfig();
+
+        foreach ($article as $key => $value) {
+            self::assertSame($value, $defaults[$key], $key);
+        }
+        foreach (array_keys($defaults) as $key) {
+            if (strpos($key, 'cfg') === 0) {
+                self::assertArrayHasKey($key, $article, $key);
+            }
+        }
+    }
+
     public function testTrueBooleanEnablesAutoBr(): void
     {
         foreach ([true, 'true', '1', 1, 'yes', 'on'] as $value) {

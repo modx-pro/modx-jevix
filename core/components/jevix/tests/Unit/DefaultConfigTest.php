@@ -274,6 +274,8 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
             $_lang = [];
             include dirname(__DIR__, 2) . '/lexicon/' . $lang . '/default.inc.php';
             self::assertArrayHasKey('jevix_could_not_load', $_lang, $lang . ' default lexicon');
+            self::assertArrayHasKey('setting_jevix_preset', $_lang, $lang . ' default lexicon (system setting)');
+            self::assertArrayHasKey('setting_jevix_preset_desc', $_lang, $lang . ' default lexicon (system setting desc)');
         }
     }
 

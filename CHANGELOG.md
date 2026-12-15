@@ -5,6 +5,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- Preset configurations (`comments`, `strict`) selectable via the `preset` snippet property or the `jevix_preset` system setting (registered by the package); explicit properties always win over the preset. `article` is the shipped defaults themselves.
+
 ## [1.4.0-pl] - 2026-12-15
 
 ### Added

@@ -37,6 +37,14 @@ class SnippetTest extends PHPUnit\Framework\TestCase
         self::assertStringContainsString('&#91;&#91;~1&#93;&#93;', $out);
     }
 
+    public function testPresetPropertyStripsTables(): void
+    {
+        $out = $this->runSnippet('<table><tr><td>c</td></tr></table><p>ok</p>', ['preset' => 'comments']);
+
+        self::assertStringNotContainsString('<table', $out);
+        self::assertStringContainsString('<p>ok</p>', $out);
+    }
+
     public function testEscapeTagsStringFalseDoesNotEscapeBraces(): void
     {
         // The core itself always escapes [ and ] in text; the snippet-level

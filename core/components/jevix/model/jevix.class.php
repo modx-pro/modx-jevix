@@ -37,6 +37,53 @@ class ModxJevix
         // read on every process() call.) Note for subclasses: setParams()
         // is invoked from here, so any state it relies on must live in
         // property default initializers, not in the subclass constructor body.
+        // Preset merge (#14): preset values (comments|strict) form the
+        // base layer. Incoming config wins over the preset - except for
+        // values that are still the untouched shipped defaults: snippet
+        // calls always carry those defaults, so a plain
+        // array_merge($preset, $config) would let them shadow the preset
+        // entirely (caught by the MODX build-smoke rehearsal). Keys the
+        // preset does not define are dropped as well when their incoming
+        // value is an untouched default, so article-only behaviour
+        // (e.g. the YouTube auto-preg-replace) cannot leak into strict
+        // presets. An empty explicit preset falls back to the
+        // jevix_preset system setting; 'article' has no overlay.
+        $presetRaw = array_key_exists('preset', $this->config) ? $this->config['preset'] : null;
+        unset($this->config['preset']);
+        $presetName = '';
+        if (is_string($presetRaw) && trim($presetRaw) !== '') {
+            $presetName = mb_strtolower(trim($presetRaw), 'UTF-8');
+        } elseif ($presetRaw !== null && $presetRaw !== '') {
+            $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix error: unknown preset ' . var_export($presetRaw, true) . ' (expected comments, article or strict)');
+        } else {
+            $systemPreset = $this->modx->getOption('jevix_preset', null, '');
+            if (is_string($systemPreset)) {
+                $presetName = mb_strtolower(trim($systemPreset), 'UTF-8');
+            } elseif ($systemPreset !== null && $systemPreset !== '') {
+                $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix error: jevix_preset system setting must be a string, ' . gettype($systemPreset) . ' given');
+            }
+        }
+        $defaults = $this->getPresetConfig('article');
+        $presetActive = in_array($presetName, ['comments', 'strict'], true);
+        $presetConfig = [];
+        if ($presetActive) {
+            $presetConfig = $this->getPresetConfig($presetName);
+        } elseif ($presetName !== '' && $presetName !== 'article') {
+            // Unknown preset name: let getPresetConfig() log it, treat as no preset.
+            $this->getPresetConfig($presetName);
+        }
+        $merged = $presetConfig;
+        foreach ($this->config as $key => $value) {
+            if (!$presetActive) {
+                $merged[$key] = $value;
+                continue;
+            }
+            if (array_key_exists($key, $defaults) && $this->isSameAsDefault($key, $value, $defaults[$key])) {
+                continue;
+            }
+            $merged[$key] = $value;
+        }
+        $this->config = $merged;
         $this->setParams($this->config);
     }
 
@@ -145,6 +192,76 @@ class ModxJevix
     public function postProcess($text)
     {
         return $text;
+    }
+
+
+    /**
+     * Named preset configurations (#14). Presets only supply defaults:
+     * explicitly passed cfg* config always overrides preset values.
+     * 'article' returns the shipped snippet defaults (kept in sync with
+     * _build/properties/properties.jevix.php by a dedicated test).
+     *
+     * @param string $preset
+     * @return array
+     */
+    protected function getPresetConfig($preset)
+    {
+        switch ($preset) {
+            case 'article':
+                return array (
+  'cfgAllowTagParams' => '{"a":{"0":"title","1":"href","target":["_blank","_self","_parent","_top"],"rel":"#text"},"img":{"0":"src","alt":"#text","1":"title","width":"#int","height":"#int"},"td":{"colspan":"#int","rowspan":"#int"},"th":{"colspan":"#int","rowspan":"#int","scope":["row","col","rowgroup","colgroup"]},"col":{"span":"#int"},"colgroup":{"span":"#int"}}',
+  'cfgAllowTags' => 'p,a,img,i,b,u,em,strong,nobr,li,ol,ul,sup,abbr,pre,acronym,blockquote,h1,h2,h3,h4,h5,h6,cut,br,code,table,thead,tbody,tfoot,caption,colgroup,col,tr,th,td,video,hr',
+  'cfgSetAutoBrMode' => true,
+  'cfgSetAutoLinkMode' => true,
+  'cfgSetAutoReplace' => '[["+/-","(c)","(с)","(r)","(C)","(С)","(R)"],["±","©","©","®","©","©","®"]]',
+  'cfgSetAutoPregReplace' => '[["\\/<video[^>]*>\\\\s*(?:https?:\\\\\\/\\\\\\/)?(?:(?:www|m|music)\\\\.)?youtube\\\\.com\\\\\\/(?:watch\\\\?(?:[^&]+&(?:amp;)?)*v=|shorts\\\\\\/|embed\\\\\\/)([a-zA-Z0-9_\\\\-]+)(?:[?&#\\\\\\/][^<]*)?\\\\s*<\\\\\\/video>\\/Ui","\\/<video[^>]*>\\\\s*(?:https?:\\\\\\/\\\\\\/)?(?:www\\\\.)?youtu\\\\.be\\\\\\/([a-zA-Z0-9_\\\\-]+)(?:[?&#\\\\\\/][^<]*)?\\\\s*<\\\\\\/video>\\/Ui"],["<iframe width=\\"700\\" height=\\"394\\" src=\\"https:\\/\\/www.youtube.com\\/embed\\/$1\\" allow=\\"accelerometer; autoplay; encrypted-media; picture-in-picture\\" allowfullscreen title=\\"YouTube video player\\" loading=\\"lazy\\" referrerpolicy=\\"strict-origin-when-cross-origin\\"><\\/iframe>","<iframe width=\\"700\\" height=\\"394\\" src=\\"https:\\/\\/www.youtube.com\\/embed\\/$1\\" allow=\\"accelerometer; autoplay; encrypted-media; picture-in-picture\\" allowfullscreen title=\\"YouTube video player\\" loading=\\"lazy\\" referrerpolicy=\\"strict-origin-when-cross-origin\\"><\\/iframe>"]]',
+  'cfgSetTagChilds' => '[["ul",["li"],false,true],["ol",["li"],false,true],["table",["caption","colgroup","tr","thead","tbody","tfoot"],false,true],["colgroup",["col"],false,true],["thead",["tr"],false,true],["tbody",["tr"],false,true],["tfoot",["tr"],false,true],["tr",["td","th"],false,true]]',
+  'cfgSetTagCutWithContent' => 'script,object,iframe,style',
+  'cfgSetTagNoAutoBr' => 'ul,ol,object,table,thead,tbody,tfoot,colgroup,tr',
+  'cfgSetTagParamDefault' => '[["a","rel","noopener noreferrer",false]]',
+  'cfgSetTagParamsRequired' => '{"img":["src"],"a":["href"]}',
+  'cfgSetTagNoTypography' => 'pre,code,video',
+  'cfgSetTagPreformatted' => 'pre,code',
+  'cfgSetTagBlockType' => '["h4","h5","h6","ol","ul","blockquote","pre","code","video"]',
+  'cfgSetTagShort' => 'br,img,hr,cut,col',
+  'cfgSetTagIsEmpty' => 'colgroup',
+  'cfgSetXHTMLMode' => false,
+);
+
+            case 'comments':
+                return [
+                    'cfgAllowTags' => 'p,a,br,blockquote,code,pre,i,b,u,em,strong,ul,ol,li',
+                    'cfgAllowTagParams' => '{"a":{"0":"title","1":"href","target":["_blank","_self","_parent","_top"],"rel":"#text"}}',
+                    'cfgSetTagParamsRequired' => '{"a":["href"]}',
+                    'cfgSetTagParamDefault' => '[["a","rel","noopener noreferrer",false]]',
+                    'cfgSetTagCutWithContent' => 'script,object,iframe,style',
+                    'cfgSetTagShort' => 'br',
+                    'cfgSetTagPreformatted' => 'pre',
+                    'cfgSetTagNoTypography' => 'code,pre',
+                    'cfgSetTagChilds' => '[["ul",["li"],false,true],["ol",["li"],false,true]]',
+                    'cfgSetTagNoAutoBr' => 'ul,ol',
+                    'cfgSetTagBlockType' => '["blockquote","pre","code","ul","ol"]',
+                    'cfgSetAutoBrMode' => true,
+                    'cfgSetAutoLinkMode' => true,
+                ];
+
+            case 'strict':
+                return [
+                    'cfgAllowTags' => 'p,br,b,i,em,strong,u,a',
+                    'cfgAllowTagParams' => '{"a":["href"]}',
+                    'cfgSetTagParamsRequired' => '{"a":["href"]}',
+                    'cfgSetTagCutWithContent' => 'script,object,iframe,style',
+                    'cfgSetTagShort' => 'br',
+                    'cfgSetTagBlockType' => '["p"]',
+                    'cfgSetAutoBrMode' => true,
+                    'cfgSetAutoLinkMode' => true,
+                ];
+
+            default:
+                $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix error: unknown preset "' . $preset . '" (expected comments, article or strict)');
+
+                return [];
+        }
     }
 
 
@@ -312,6 +429,51 @@ class ModxJevix
         $bool = $this->normalizeBooleanValue($this->config[$key]);
 
         return $bool === null ? false : $bool;
+    }
+
+
+    /**
+     * Whether an incoming config value still equals the shipped default,
+     * tolerating the representations snippet properties may arrive in:
+     * booleans as '1'/'true'/1, cfgAllowTags as an array, JSON strings
+     * with different whitespace/escaping.
+     *
+     * @param string $key
+     * @param mixed $value
+     * @param mixed $default
+     * @return bool
+     */
+    private function isSameAsDefault($key, $value, $default)
+    {
+        if ($default === $value) {
+            return true;
+        }
+        if (is_bool($default)) {
+            $normalized = $this->normalizeBooleanValue($value);
+
+            return $normalized !== null && $normalized === $default;
+        }
+        if ($key === 'cfgAllowTags' && is_array($value) && is_string($default)) {
+            $defaultTags = array_map('trim', explode(',', $default));
+            $valueTags = [];
+            foreach ($value as $tag) {
+                if (is_scalar($tag)) {
+                    $valueTags[] = trim((string)$tag);
+                }
+            }
+
+            return $valueTags === $defaultTags;
+        }
+        if (is_string($default) && is_string($value)) {
+            $trimmedDefault = ltrim($default);
+            $trimmedValue = ltrim($value);
+            if ($trimmedDefault !== '' && ($trimmedDefault[0] === '{' || $trimmedDefault[0] === '[')
+                && $trimmedValue !== '' && ($trimmedValue[0] === '{' || $trimmedValue[0] === '[')) {
+                return json_decode($trimmedDefault, true) === json_decode($trimmedValue, true);
+            }
+        }
+
+        return false;
     }
 
 
