@@ -5,6 +5,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.7.0-pl] - 2026-12-15
+
 ### Added
 
 - MODX Revolution 3.x support in the same package and repository (dual-mode build; CI build-smoke on MODX 3.2.4 alongside 2.8.8; the MODX 2-built release package installs and runs on MODX 3).
