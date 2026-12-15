@@ -83,6 +83,22 @@ class ModxJevix
             }
             $merged[$key] = $value;
         }
+        if ($presetName !== '' && !$presetActive) {
+            // A preset was explicitly resolved without an overlay
+            // (article, or an unknown name treated as article): fill
+            // absent keys from the article defaults, so snippet-style
+            // protections (cut-with-content, embeds) apply even for
+            // programmatic/plugin calls carrying no cfg* config.
+            // Without a resolved preset nothing is filled, preserving the
+            // previous partial-config semantics. Active comments/strict
+            // presets never get this fill - dropping untouched defaults
+            // above is exactly their job.
+            foreach ($defaults as $key => $value) {
+                if (!array_key_exists($key, $merged)) {
+                    $merged[$key] = $value;
+                }
+            }
+        }
         $this->config = $merged;
         $this->setParams($this->config);
     }

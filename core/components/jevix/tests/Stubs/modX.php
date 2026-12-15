@@ -73,6 +73,12 @@ if (!class_exists('modX')) {
         /** @var array<string, mixed> System settings for getOption(). */
         public $settings = [];
 
+        /** @var array<string> Names of existing modTemplateVar objects. */
+        public $templateVars = [];
+
+        /** @var object|null Current system event stub ($modx->event->name). */
+        public $event;
+
         public function __construct()
         {
             $this->lexicon = new FakeLexicon();
@@ -97,6 +103,16 @@ if (!class_exists('modX')) {
         {
             // ModxJevix is already loaded by the test bootstrap.
             return $this->loadClassResult;
+        }
+
+        public function getObject($class, $criteria = null, $cacheFlag = true)
+        {
+            if ($class === 'modTemplateVar' && is_array($criteria) && isset($criteria['name'])
+                && in_array($criteria['name'], $this->templateVars, true)) {
+                return (object)['name' => $criteria['name']];
+            }
+
+            return null;
         }
 
         public function getOption($key, $options = null, $default = null, $skipEmpty = false)
