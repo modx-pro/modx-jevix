@@ -1,0 +1,73 @@
+{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+        "This file is @generated automatically"
+    ],
+    "content-hash": "739f82aff423fdac34c976b645c8a466",
+    "packages": [
+        {
+            "name": "modx-pro/jevix",
+            "version": "v1.2.5",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/modx-pro/jevix.git",
+                "reference": "3c6081327fa59e8fc4c4c990e5314bf9b921e45e"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/modx-pro/jevix/zipball/3c6081327fa59e8fc4c4c990e5314bf9b921e45e",
+                "reference": "3c6081327fa59e8fc4c4c990e5314bf9b921e45e",
+                "shasum": ""
+            },
+            "require": {
+                "ext-mbstring": "*",
+                "php": ">=5.4"
+            },
+            "type": "library",
+            "autoload": {
+                "files": [
+                    "src/functions.php"
+                ],
+                "classmap": [
+                    "src/Jevix.php"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "ur001"
+                },
+                {
+                    "name": "LiveStreet framework"
+                },
+                {
+                    "name": "Bezumkin"
+                },
+                {
+                    "name": "Roman Shamritskiy"
+                },
+                {
+                    "name": "Evgeniy Borisov"
+                }
+            ],
+            "description": "Jevix HTML filter and typographer - maintained fork of agelxnash/jevix 1.2.x",
+            "support": {
+                "source": "https://github.com/modx-pro/jevix/tree/v1.2.5",
+                "issues": "https://github.com/modx-pro/jevix/issues"
+            },
+            "time": "2026-12-15T04:57:25+00:00"
+        }
+    ],
+    "packages-dev": [],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": false,
+    "prefer-lowest": false,
+    "platform": {},
+    "platform-dev": {},
+    "plugin-api-version": "2.9.0"
+}
