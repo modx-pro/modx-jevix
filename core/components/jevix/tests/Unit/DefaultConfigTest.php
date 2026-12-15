@@ -115,6 +115,81 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
         );
     }
 
+    public function testTableWithCaptionColgroupAndCellParamsIsPreserved(): void
+    {
+        self::assertSame(
+            '<table><caption>Cap</caption><colgroup><col span="2"></colgroup><thead><tr><th scope="col" colspan="2">h</th></tr></thead><tbody><tr><td colspan="2" rowspan="3">a</td></tr></tbody></table>',
+            $this->process('<table><caption>Cap</caption><colgroup><col span="2"></colgroup><thead><tr><th scope="col" colspan="2">h</th></tr></thead><tbody><tr><td colspan="2" rowspan="3">a</td></tr></tbody></table>')
+        );
+    }
+
+    public function testFormattedTableWithCaptionHasNoBrInsideSections(): void
+    {
+        $out = $this->process("<table>\n<caption>C</caption>\n<colgroup>\n<col>\n</colgroup>\n<tbody>\n<tr>\n<td>a</td>\n</tr>\n</tbody>\n</table>");
+
+        self::assertSame('<table><caption>C</caption><colgroup><col></colgroup><tbody><tr><td>a</td></tr></tbody></table>', $out);
+        self::assertStringNotContainsString('<br', $out);
+    }
+
+    public function testOrphanTableFragmentsAreUnwrappedButContentKept(): void
+    {
+        // Invalid HTML by construction: a section/row/cell without its
+        // required ancestors loses its wrapper, but the content (and any
+        // valid inner structure) is preserved. Pinned as intended
+        // sanitizer behaviour (follow-up #23).
+        self::assertSame('<tr><td>x</td></tr>', $this->process('<tbody><tr><td>x</td></tr></tbody>'));
+        self::assertSame('<td>x</td>', $this->process('<tr><td>x</td></tr>'));
+        self::assertSame('x', $this->process('<td>x</td>'));
+    }
+
+    public function testYouTubeUrlFormsBecomeIframe(): void
+    {
+        $forms = [
+            'watch with list param first' => '<video>https://www.youtube.com/watch?list=PL123abc&v=abc123XYZ_-</video>',
+            'shorts' => '<video>https://www.youtube.com/shorts/abc123XYZ_-</video>',
+            'music subdomain' => '<video>https://music.youtube.com/watch?v=abc123XYZ_-</video>',
+            'direct embed' => '<video>https://www.youtube.com/embed/abc123XYZ_-</video>',
+            'mobile subdomain' => '<video>https://m.youtube.com/watch?v=abc123XYZ_-</video>',
+            'video tag with attributes' => '<video width="640" controls>https://youtu.be/abc123XYZ_-</video>',
+            'schemeless' => '<video>youtube.com/watch?v=abc123XYZ_-</video>',
+            'amp entity before v=' => '<video>https://www.youtube.com/watch?list=PL123abc&amp;v=abc123XYZ_-</video>',
+            'fragment after id' => '<video>https://youtu.be/abc123XYZ_-#t=10</video>',
+        ];
+        foreach ($forms as $label => $input) {
+            $out = $this->process($input);
+            self::assertStringContainsString('src="https://www.youtube.com/embed/abc123XYZ_-"', $out, $label);
+        }
+
+        self::assertStringNotContainsString('<iframe', $this->process('<video>https://example.com/movie.mp4</video>'));
+        self::assertStringNotContainsString('<iframe', $this->process('<video>https://youtube.com.evil.test/watch?v=abc123XYZ_-</video>'));
+    }
+
+    public function testStrayShortCloseTagDoesNotBreakTable(): void
+    {
+        self::assertSame(
+            '<table><colgroup><col></colgroup><tbody><tr><td>x</td></tr></tbody></table>',
+            $this->process('<table><colgroup><col></col></colgroup><tbody><tr><td>x</td></tr></tbody></table>')
+        );
+    }
+
+    public function testEmptyColgroupWithSpanIsKept(): void
+    {
+        $out = $this->process('<table><colgroup span="2"></colgroup><tbody><tr><td>a</td></tr></tbody></table>');
+
+        self::assertStringContainsString('<colgroup span="2"></colgroup>', $out);
+    }
+
+    public function testCellParamValidation(): void
+    {
+        // scope allowlist is case-insensitive (enumerated attribute)
+        $out = $this->process('<table><tr><th scope="COL">h</th></tr></table>');
+        self::assertStringContainsString('scope="COL"', $out);
+
+        // Non-integer colspan is dropped (attribute only, tag survives)
+        $out = $this->process('<table><tr><td colspan="2.5">a</td></tr></table>');
+        self::assertStringContainsString('<td>a</td>', $out);
+    }
+
     public function testTargetBlankLinkGetsNoopenerRel(): void
     {
         $out = $this->process('<a href="http://example.com" target="_blank">x</a>');
