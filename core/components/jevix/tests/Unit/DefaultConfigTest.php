@@ -155,6 +155,28 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
         self::assertStringNotContainsString('vspace=', $out);
     }
 
+    public function testEntityObfuscatedJavascriptUrlsAreDropped(): void
+    {
+        $cases = [
+            'jav&#97;script:alert(1)',
+            'javascript&#58;alert(1)',
+            'java&Tab;script:alert(1)',
+            'java&#9;script:alert(1)',
+            'JAV&#65;SCRIPT:alert(1)',
+            'JAV&#X41;SCRIPT:alert(1)',
+        ];
+        foreach ($cases as $href) {
+            $out = $this->process('<a href="' . $href . '">x</a>');
+            self::assertStringNotContainsString('href=', $out, $href);
+            self::assertStringNotContainsString('javascript', mb_strtolower($out, 'UTF-8'), $href);
+        }
+
+        // Functional counterpart: entity-encoded email still gets mailto:
+        // (browsers decode &#64; to @, validation sees the decoded value).
+        $out = $this->process('<a href="mail&#64;yandex.ru">x</a>');
+        self::assertStringContainsString('mailto:mail&#64;yandex.ru', $out);
+    }
+
     public function testRepeatedProcessingIsIdempotentForAmpersandInHref(): void
     {
         $input = '<a href="http://x.test/?a=1&b=2" title="a & b">l</a>';
