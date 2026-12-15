@@ -49,6 +49,10 @@ def main() -> int:
             print("ERROR: Jevix core missing from package", file=sys.stderr)
             return 1
 
+        if not any(n.endswith('/jevix/docs/changelog.txt') for n in names):
+            print("ERROR: docs/changelog.txt missing from package", file=sys.stderr)
+            return 1
+
         leaks = [
             n for n in names
             if "/jevix/tests/" in n

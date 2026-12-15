@@ -1,11 +1,13 @@
 --------------------
 Jevix
 --------------------
-Version: 1.0.0
-Author: John Doe <john@doe.com>
---------------------
 
-A basic Extra for MODx Revolution.
+HTML filter and typographer for MODX Revolution 2.x: allowed-tags
+whitelist, XSS stripping, autolinks and YouTube embeds.
 
-Feel free to suggest ideas/improvements/bugs on GitHub:
-http://github.com/username/Jevix/issues
+Core library: https://github.com/modx-pro/jevix (bundled in this
+package - no composer installation needed on your site)
+Support and issues: https://github.com/modx-pro/modx-jevix/issues
+Releases: https://github.com/modx-pro/modx-jevix/releases
+
+Feel free to suggest ideas, improvements and bugs on GitHub.
