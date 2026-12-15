@@ -18,8 +18,6 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
 
     private function process($text)
     {
-        // Variable, not a temporary: ModxJevix::__construct takes modX by
-        // reference (to be removed in modx-pro/modx-jevix#8).
         $modx = new modX();
         $jevix = new ModxJevix($modx, $this->config);
 

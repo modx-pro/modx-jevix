@@ -2,10 +2,27 @@
 /**
  * Unit tests for the ModxJevix wrapper (modx-pro/modx-jevix#12).
  *
- * Cases that describe behaviours fixed in later issues (#8, #9, #10)
+ * Cases that describe behaviours fixed in later issues (#9, #10)
  * are marked incomplete on purpose: the fix PRs activate them by
- * removing the markTestIncomplete() call.
+ * removing the markTestIncomplete() call. (#8 cases were activated
+ * by the #8 PR.)
  */
+/**
+ * Jevix stub whose parse() always throws an Error (Throwable, not
+ * Exception) to prove process() restores global state anyway (#8).
+ */
+class ThrowingJevixStub
+{
+    public function __call($name, $arguments)
+    {
+    }
+
+    public function parse($text, &$errors)
+    {
+        throw new Error('boom');
+    }
+}
+
 class ModxJevixTest extends PHPUnit\Framework\TestCase
 {
     /** @var modX */
@@ -78,12 +95,13 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
 
     public function testTrueBooleanEnablesAutoBr(): void
     {
-        $jevix = $this->jevix([
-            'cfgAllowTags' => 'p',
-            'cfgSetAutoBrMode' => true,
-        ]);
-
-        self::assertStringContainsString('<br', $jevix->process("line1\nline2"));
+        foreach ([true, 'true', '1', 1] as $value) {
+            $jevix = $this->jevix([
+                'cfgAllowTags' => 'p',
+                'cfgSetAutoBrMode' => $value,
+            ]);
+            self::assertStringContainsString('<br', $jevix->process("line1\nline2"), 'value: ' . var_export($value, true));
+        }
     }
 
     // --- Behaviours that are broken today; activated by the fix PRs ---
@@ -96,7 +114,6 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
 
     public function testFalseBooleanDisablesAutoBr(): void
     {
-        self::markTestIncomplete('Known bug (modx-pro/modx-jevix#8): string "false" from combo-boolean properties is treated as truthy. Activate in the #8 PR.');
         foreach (['false', '0', '', 0, false] as $value) {
             $jevix = $this->jevix([
                 'cfgAllowTags' => 'p',
@@ -108,7 +125,6 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
 
     public function testBrokenJsonConfigIsLoggedNotThrown(): void
     {
-        self::markTestIncomplete('Known bug (modx-pro/modx-jevix#8): invalid JSON makes json_decode() return null and count(null) throws TypeError on PHP 8. Activate in the #8 PR.');
         $jevix = $this->jevix([
             'cfgAllowTags' => 'p',
             'cfgSetAutoReplace' => '[broken json',
@@ -120,7 +136,6 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
 
     public function testShortTagChildsEntryDoesNotWarn(): void
     {
-        self::markTestIncomplete('Known bug (modx-pro/modx-jevix#8): cfgSetTagChilds entries without indexes 1..3 raise "Undefined array key" warnings on PHP 8. Activate in the #8 PR.');
         $jevix = $this->jevix([
             'cfgAllowTags' => 'p,ul,li',
             'cfgSetTagChilds' => '[["ul"]]',
@@ -131,7 +146,18 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
 
     public function testCoreThrowableRestoresGlobalState(): void
     {
-        self::markTestIncomplete('Known bug (modx-pro/modx-jevix#8): process() catches only Exception, so a Throwable from the core escapes without restoring display_errors/error_reporting/log level (try/finally missing). Activate in the #8 PR.');
-        self::assertTrue(true);
+        $beforeLevel = $this->modx->getLogLevel();
+        $beforeDisplay = ini_get('display_errors');
+
+        $jevix = $this->jevix([
+            'cfgAllowTags' => 'p',
+            'debug' => true,
+        ]);
+        $jevix->jevix = new ThrowingJevixStub();
+
+        self::assertSame('original text', $jevix->process('original text'));
+        self::assertStringContainsString('boom', implode("\n", $this->modx->loggedMessages()));
+        self::assertSame($beforeLevel, $this->modx->getLogLevel());
+        self::assertSame($beforeDisplay, ini_get('display_errors'));
     }
 }
