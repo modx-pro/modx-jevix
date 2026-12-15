@@ -3,8 +3,9 @@
  * Tests for the shipped default snippet configuration
  * (_build/properties/properties.jevix.php) driven through ModxJevix.
  *
- * Cases describing behaviours fixed in later issues (#11, #2, #3)
- * are marked incomplete on purpose; their fix PRs activate them.
+ * The remaining case describing a behaviour fixed in a later issue
+ * (#3, core library) is marked incomplete on purpose; its fix PR
+ * activates it. (#11 cases were activated by the #11 PR.)
  */
 class DefaultConfigTest extends PHPUnit\Framework\TestCase
 {
@@ -31,18 +32,29 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
 
     public function testYouTubeWatchUrlBecomesIframe(): void
     {
-        $out = $this->process('<video>https://www.youtube.com/watch?v=abc123XYZ_-&t=10s</video>');
+        // http:// input must still produce an https:// embed (no mixed content).
+        $out = $this->process('<video>http://www.youtube.com/watch?v=abc123XYZ_-&t=10s</video>');
 
         self::assertStringContainsString('<iframe', $out);
         self::assertStringContainsString('src="https://www.youtube.com/embed/abc123XYZ_-"', $out);
+        self::assertStringContainsString('allow="accelerometer; autoplay; encrypted-media; picture-in-picture"', $out);
+        self::assertStringContainsString('title="YouTube video player"', $out);
+        self::assertStringContainsString('loading="lazy"', $out);
+        self::assertStringContainsString('referrerpolicy="strict-origin-when-cross-origin"', $out);
+        self::assertStringNotContainsString('frameborder', $out);
     }
 
     public function testYouTubeShortUrlBecomesIframe(): void
     {
-        $out = $this->process('<video>https://youtu.be/abc123XYZ_-</video>');
+        $out = $this->process('<video>https://youtu.be/abc123XYZ_-?t=42</video>');
 
         self::assertStringContainsString('<iframe', $out);
         self::assertStringContainsString('src="https://www.youtube.com/embed/abc123XYZ_-"', $out);
+        self::assertStringContainsString('allow="accelerometer; autoplay; encrypted-media; picture-in-picture"', $out);
+        self::assertStringContainsString('title="YouTube video player"', $out);
+        self::assertStringContainsString('loading="lazy"', $out);
+        self::assertStringContainsString('referrerpolicy="strict-origin-when-cross-origin"', $out);
+        self::assertStringNotContainsString('frameborder', $out);
     }
 
     public function testPlainTableIsPreserved(): void
@@ -83,21 +95,65 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
         self::assertStringNotContainsString($forbidden, mb_strtolower($out, 'UTF-8'));
     }
 
-    // --- Behaviours that are broken today; activated by the fix PRs ---
-
     public function testBlockquoteIsPreserved(): void
     {
-        self::markTestIncomplete('Known bug (modx-pro/modx-jevix#11): blockquote is in cfgSetTagBlockType defaults but missing from cfgAllowTags, so it is stripped. Activate in the #11 PR.');
         self::assertSame('<blockquote>quoted</blockquote>', $this->process('<blockquote>quoted</blockquote>'));
     }
 
     public function testTableWithTbodyIsPreserved(): void
     {
-        self::markTestIncomplete('Known bug (modx-pro/modx-jevix#11, child of #2): tbody is not in cfgAllowTags defaults, table markup collapses. Activate in the #11 PR.');
         self::assertSame(
             '<table><tbody><tr><td>a</td></tr></tbody></table>',
             $this->process('<table><tbody><tr><td>a</td></tr></tbody></table>')
         );
+    }
+
+    public function testTableWithTheadAndTfootIsPreserved(): void
+    {
+        self::assertSame(
+            '<table><thead><tr><th>h</th></tr></thead><tbody><tr><td>a</td></tr></tbody><tfoot><tr><td>f</td></tr></tfoot></table>',
+            $this->process('<table><thead><tr><th>h</th></tr></thead><tbody><tr><td>a</td></tr></tbody><tfoot><tr><td>f</td></tr></tfoot></table>')
+        );
+    }
+
+    public function testTargetBlankLinkGetsNoopenerRel(): void
+    {
+        $out = $this->process('<a href="http://example.com" target="_blank">x</a>');
+
+        self::assertStringContainsString('target="_blank"', $out);
+        self::assertStringContainsString('rel="noopener noreferrer"', $out);
+
+        // An author-provided rel is merged by the core for target=_blank:
+        // author tokens (except opener) are kept, noopener/noreferrer enforced.
+        $out = $this->process('<a href="http://example.com" target="_blank" rel="opener nofollow">x</a>');
+        self::assertStringContainsString('rel="nofollow noopener noreferrer"', $out);
+        self::assertStringNotContainsString('rel="opener', $out);
+    }
+
+    public function testInvalidTargetValueIsDropped(): void
+    {
+        $out = $this->process('<a href="http://example.com" target="evilframe">x</a>');
+
+        self::assertStringContainsString('href="http://example.com"', $out);
+        self::assertStringNotContainsString('evilframe', $out);
+    }
+
+    public function testFormattedTableHasNoBrInsideSections(): void
+    {
+        $out = $this->process("<table>\n<thead>\n<tr><th>h</th></tr>\n</thead>\n<tbody>\n<tr><td>a</td></tr>\n</tbody>\n</table>");
+
+        self::assertStringContainsString('<thead>', $out);
+        self::assertStringContainsString('<tbody>', $out);
+        self::assertStringNotContainsString('<br', $out);
+    }
+
+    public function testImgObsoleteAttributesAreDropped(): void
+    {
+        $out = $this->process('<img src="x.jpg" align="right" hspace="5" vspace="6">');
+
+        self::assertStringNotContainsString('align=', $out);
+        self::assertStringNotContainsString('hspace=', $out);
+        self::assertStringNotContainsString('vspace=', $out);
     }
 
     public function testRepeatedProcessingIsIdempotentForAmpersandInHref(): void
