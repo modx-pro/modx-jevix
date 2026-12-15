@@ -80,7 +80,9 @@ $resource2->setTVValue('jevixTestTv', 'hi <script>alert(2)</script> there');
 // The installed plugin only lists content in fields by default; include
 // the TV for this check (plugin execution re-reads properties from DB).
 $pluginForTv = $modx->getObject('modPlugin', ['name' => 'JevixFilter']);
-$pluginForTv->setProperty('fields', 'content,jevixTestTv');
+$propsToSet = $pluginForTv->getProperties();
+$propsToSet['fields'] = 'content,jevixTestTv';
+$pluginForTv->setProperties($propsToSet);
 $pluginForTv->save();
 $tvRowBefore = $modx2->getObject('modTemplateVarResource', [
     'tmplvarid' => $tv->get('id'),
