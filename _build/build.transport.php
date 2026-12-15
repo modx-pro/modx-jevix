@@ -196,8 +196,8 @@ if (defined('PKG_AUTO_INSTALL') && PKG_AUTO_INSTALL) {
     if ($package->install()) {
         // MODX 3 processors are classes (legacy lowercase path strings do
         // not resolve on case-sensitive filesystems); MODX 2.x uses them.
-        $clearCacheProcessor = class_exists('MODX\\Revolution\\Processors\\System\\Clearcache')
-            ? 'MODX\\Revolution\\Processors\\System\\Clearcache'
+        $clearCacheProcessor = class_exists('MODX\\Revolution\\Processors\\System\\ClearCache')
+            ? 'MODX\\Revolution\\Processors\\System\\ClearCache'
             : 'system/clearcache';
         $modx->runProcessor($clearCacheProcessor);
     }
