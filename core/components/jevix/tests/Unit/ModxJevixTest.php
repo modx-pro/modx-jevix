@@ -23,6 +23,54 @@ class ThrowingJevixStub
     }
 }
 
+/**
+ * ModxJevix subclass exercising the pre/postProcess extension hooks (#10).
+ */
+class HookedModxJevix extends ModxJevix
+{
+    public function preProcess($text)
+    {
+        return '<b>pre</b> ' . $text;
+    }
+
+    public function postProcess($text)
+    {
+        return $text . ' <b>post</b>';
+    }
+}
+
+class ThrowingPreModxJevix extends ModxJevix
+{
+    public function preProcess($text)
+    {
+        throw new Error('pre boom');
+    }
+}
+
+class ThrowingPostModxJevix extends ModxJevix
+{
+    public function postProcess($text)
+    {
+        throw new Error('post boom');
+    }
+}
+
+class InvalidPreModxJevix extends ModxJevix
+{
+    public function preProcess($text)
+    {
+        return [];
+    }
+}
+
+class InvalidPostModxJevix extends ModxJevix
+{
+    public function postProcess($text)
+    {
+        return null;
+    }
+}
+
 class ModxJevixTest extends PHPUnit\Framework\TestCase
 {
     /** @var modX */
@@ -143,7 +191,7 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
     {
         $jevix = $this->jevix([
             'cfgAllowTags' => 'p',
-            'cfgSetTagShort' => 123,
+            'cfgSetTagShort' => new stdClass(),
         ]);
 
         self::assertSame('x', $jevix->process('x'));
@@ -179,6 +227,140 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
         $out = $jevix->process("line1\nline2");
         self::assertStringContainsString('<br>', $out);
         self::assertStringNotContainsString('<br/>', $out);
+    }
+
+    public function testConfigIsAppliedInConstructorAndProcessingIsRepeatable(): void
+    {
+        $jevix = $this->jevix([
+            'cfgAllowTags' => 'p',
+            'cfgSetAutoReplace' => '[["(c)"],["©"]]',
+        ]);
+
+        // Configuration must already be applied before any process() call.
+        // (Reflection properties are accessible by default since PHP 8.1.)
+        $prop = new ReflectionProperty('Jevix', 'autoReplace');
+        self::assertSame(['from' => ['(c)'], 'to' => ['©']], $prop->getValue($jevix->jevix));
+
+        $first = $jevix->process('(c) test');
+        $second = $jevix->process('(c) test');
+        self::assertSame('© test', $first);
+        self::assertSame($first, $second);
+        self::assertSame(['from' => ['(c)'], 'to' => ['©']], $prop->getValue($jevix->jevix));
+    }
+
+    public function testNonCfgPrefixedPropertyIsIgnoredSilently(): void
+    {
+        // Real cfgSetAutoBrMode=false must win; xcfg*/mycfg* keys merely
+        // containing "cfg" must be skipped silently (no unknown-method log).
+        $jevix = $this->jevix([
+            'cfgAllowTags' => 'p',
+            'cfgSetAutoBrMode' => false,
+            'xcfgSetAutoBrMode' => true,
+            'mycfgFoo' => 'bar',
+        ]);
+
+        $out = $jevix->process("line1\nline2");
+        self::assertStringNotContainsString('<br', $out);
+        self::assertSame([], $this->modx->loggedMessages());
+    }
+
+    public function testZeroStringConfigValueReachesCore(): void
+    {
+        $jevix = $this->jevix([
+            'cfgAllowTags' => '0,p',
+            'cfgSetTagShort' => '0',
+        ]);
+
+        self::assertArrayHasKey('0', $jevix->jevix->tagsRules);
+        self::assertTrue($jevix->jevix->tagsRules['0'][Jevix::TR_TAG_SHORT]);
+    }
+
+    public function testPreAndPostProcessHooksAreApplied(): void
+    {
+        // pre hook output must pass through the parser (<b> is allowed and
+        // survives); post hook output must survive untouched after parsing.
+        $jevix = new HookedModxJevix($this->modx, ['cfgAllowTags' => 'p,b']);
+
+        self::assertSame('<b>pre</b> x <b>post</b>', $jevix->process('x'));
+    }
+
+    public function testPreProcessThrowableFailsClosed(): void
+    {
+        $jevix = new ThrowingPreModxJevix($this->modx, ['cfgAllowTags' => 'p,b']);
+
+        self::assertSame('&lt;b&gt;x&lt;/b&gt;', $jevix->process('<b>x</b>'));
+        self::assertStringContainsString('pre boom', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testPostProcessThrowableKeepsParsedText(): void
+    {
+        $jevix = new ThrowingPostModxJevix($this->modx, ['cfgAllowTags' => 'b']);
+
+        self::assertSame('<b>x</b>', $jevix->process('<b>x</b>'));
+        self::assertStringContainsString('post boom', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testInvalidPreProcessReturnFailsClosed(): void
+    {
+        $jevix = new InvalidPreModxJevix($this->modx, ['cfgAllowTags' => 'p,b']);
+
+        self::assertSame('&lt;b&gt;x&lt;/b&gt;', $jevix->process('<b>x</b>'));
+        self::assertStringContainsString('preProcess() must return a string', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testInvalidPostProcessReturnKeepsParsedText(): void
+    {
+        $jevix = new InvalidPostModxJevix($this->modx, ['cfgAllowTags' => 'b']);
+
+        self::assertSame('<b>x</b>', $jevix->process('<b>x</b>'));
+        self::assertStringContainsString('postProcess() must return a string', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testUnknownCfgMethodIsLoggedOnceAcrossProcessCalls(): void
+    {
+        $jevix = $this->jevix([
+            'cfgAllowTags' => 'p',
+            'cfgNoSuchMethod' => 'a',
+        ]);
+        $jevix->process('x');
+        $jevix->process('x');
+        $jevix->process('x');
+
+        self::assertSame(1, substr_count(implode("\n", $this->modx->loggedMessages()), 'unknown method cfgNoSuchMethod'));
+    }
+
+    public function testIntegerConfigKeysAreIgnored(): void
+    {
+        $jevix = $this->jevix([
+            0 => 'ignored',
+            123 => 'also ignored',
+            'cfgAllowTags' => 'p',
+        ]);
+
+        self::assertSame('x', $jevix->process('x'));
+        self::assertSame([], $this->modx->loggedMessages());
+    }
+
+    public function testConfigMutationAfterConstructionAffectsOnlyDebugFlags(): void
+    {
+        // cfg* settings froze at construction time...
+        $jevix = $this->jevix([
+            'cfgAllowTags' => 'p',
+            'cfgSetAutoBrMode' => false,
+        ]);
+        $jevix->config['cfgSetAutoBrMode'] = true;
+        self::assertStringNotContainsString('<br', $jevix->process("line1\nline2"));
+
+        // ...but debug/logErrors flags are still read per process() call.
+        $modx = new modX();
+        $jevix = new ModxJevix($modx, [
+            'cfgAllowTags' => 'img',
+            'cfgAllowTagParams' => '{"img":["src","width"]}',
+            'logErrors' => false,
+        ]);
+        $jevix->config['logErrors'] = true;
+        $jevix->process('<img src="x.jpg" width="bad">');
+        self::assertStringContainsString('Jevix errors', implode("\n", $modx->loggedMessages()));
     }
 
     public function testTrueBooleanEnablesAutoBr(): void
