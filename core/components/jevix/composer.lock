@@ -8,16 +8,16 @@
     "packages": [
         {
             "name": "modx-pro/jevix",
-            "version": "v1.2.6",
+            "version": "v1.2.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/modx-pro/jevix.git",
-                "reference": "31a64f12b9e2365fe445db6c08c468f84d452f5f"
+                "reference": "bba9b410e120e6472989c1a8c1ea591471e7a910"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/modx-pro/jevix/zipball/31a64f12b9e2365fe445db6c08c468f84d452f5f",
-                "reference": "31a64f12b9e2365fe445db6c08c468f84d452f5f",
+                "url": "https://api.github.com/repos/modx-pro/jevix/zipball/bba9b410e120e6472989c1a8c1ea591471e7a910",
+                "reference": "bba9b410e120e6472989c1a8c1ea591471e7a910",
                 "shasum": ""
             },
             "require": {
@@ -55,10 +55,10 @@
             ],
             "description": "Jevix HTML filter and typographer - maintained fork of agelxnash/jevix 1.2.x",
             "support": {
-                "source": "https://github.com/modx-pro/jevix/tree/v1.2.6",
+                "source": "https://github.com/modx-pro/jevix/tree/v1.2.7",
                 "issues": "https://github.com/modx-pro/jevix/issues"
             },
-            "time": "2026-12-15T07:36:46+00:00"
+            "time": "2026-12-15T07:48:49+00:00"
         }
     ],
     "packages-dev": [
