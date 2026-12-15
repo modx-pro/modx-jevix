@@ -84,6 +84,10 @@ if (class_exists('MODX\\Revolution\\Transport\\modPackageBuilder')) {
 // Vehicle classes are namespaced in MODX 3 (xPDO 3) and global in MODX 2.x.
 $fileVehicleClass = class_exists('xPDO\\Transport\\xPDOFileVehicle') ? 'xPDO\\Transport\\xPDOFileVehicle' : 'xPDOFileVehicle';
 $objectVehicleClass = class_exists('xPDO\\Transport\\xPDOObjectVehicle') ? 'xPDO\\Transport\\xPDOObjectVehicle' : 'xPDOObjectVehicle';
+if (!class_exists($builderClass, false)) {
+    $modx->log(modX::LOG_LEVEL_ERROR, 'Transport package builder class "' . $builderClass . '" not found; neither MODX 2.x nor MODX 3.x transport classes are available.');
+    exit(1);
+}
 $builder = new $builderClass($modx);
 $builder->createPackage(PKG_NAME_LOWER, PKG_VERSION, PKG_RELEASE);
 $builder->registerNamespace(PKG_NAME_LOWER, false, true, PKG_NAMESPACE_PATH);

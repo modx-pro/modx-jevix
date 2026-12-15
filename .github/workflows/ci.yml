@@ -165,6 +165,9 @@ jobs:
           ! grep -q 'alert(1)' smoke.html
           echo "OK: smoke page rendered, script cut, autolink present"
 
+      - name: Verify plugin
+        run: php _build/ci/check-plugin.php
+
   build-smoke-modx3:
     name: Build & smoke (MODX 3.2.4)
     runs-on: ubuntu-latest
@@ -248,55 +251,5 @@ jobs:
           ! grep -q 'alert(1)' smoke.html
           echo "OK: smoke page rendered on MODX 3, script cut, autolink present"
 
-      - name: Verify plugin on MODX 3
-        run: |
-          cat > ci-smoke-check-plugin.php <<'PHP'
-          <?php
-          $base = getenv('GITHUB_WORKSPACE') . '/modx/';
-          require $base . 'core/model/modx/modx.class.php';
-          $modx = new modX();
-          $modx->initialize('web');
-          $plugin = $modx->getObject('modPlugin', ['name' => 'JevixFilter']);
-          if (!$plugin) {
-              fwrite(STDERR, "ERROR: JevixFilter plugin not installed\n");
-              exit(1);
-          }
-          foreach (['OnBeforeDocFormSave', 'OnDocFormSave'] as $eventName) {
-              $event = $modx->getObject('modPluginEvent', ['pluginid' => $plugin->get('id'), 'event' => $eventName]);
-              if (!$event) {
-                  fwrite(STDERR, "ERROR: JevixFilter $eventName event not registered\n");
-                  exit(1);
-              }
-          }
-          $pluginProps = $plugin->getProperties();
-          if (($pluginProps['fields'] ?? '') !== 'content') {
-              fwrite(STDERR, "ERROR: plugin properties not persisted: " . json_encode($pluginProps) . "\n");
-              exit(1);
-          }
-          echo "PLUGIN-OK props=", json_encode($pluginProps), "\n";
-          $resource = $modx->newObject('modResource');
-          $resource->fromArray([
-              'pagetitle' => 'plugin smoke (MODX 3)',
-              'content' => 'ok <script>alert(1)</script> <b>bold</b>',
-              'template' => 0,
-              'published' => 1,
-          ]);
-          $modx->invokeEvent('OnBeforeDocFormSave', ['resource' => $resource]);
-          $resource->save();
-          $id = $resource->get('id');
-          $modx2 = new modX();
-          $modx2->initialize('web');
-          $fresh = $modx2->getObject('modResource', $id);
-          $content = $fresh ? $fresh->get('content') : '';
-          echo "STORED-CONTENT: $content\n";
-          if (strpos($content, '<script') !== false || strpos($content, 'alert(1)') !== false) {
-              fwrite(STDERR, "ERROR: content was not filtered on save\n");
-              exit(1);
-          }
-          if (strpos($content, '<b>bold</b>') === false) {
-              fwrite(STDERR, "ERROR: expected markup lost during filtering\n");
-              exit(1);
-          }
-          echo "PLUGIN-FILTER-OK\n";
-          PHP
-          php ci-smoke-check-plugin.php
+      - name: Verify plugin
+        run: php _build/ci/check-plugin.php
