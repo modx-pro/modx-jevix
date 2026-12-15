@@ -22,11 +22,11 @@ $tmp = [
 
     'cfgAllowTagParams' => [
         'type' => 'textarea',
-        'value' => '{"a":{"0":"title","1":"href","target":["_blank","_self","_parent","_top"],"rel":"#text"},"img":{"0":"src","alt":"#text","1":"title","width":"#int","height":"#int"}}',
+        'value' => '{"a":{"0":"title","1":"href","target":["_blank","_self","_parent","_top"],"rel":"#text"},"img":{"0":"src","alt":"#text","1":"title","width":"#int","height":"#int"},"td":{"colspan":"#int","rowspan":"#int"},"th":{"colspan":"#int","rowspan":"#int","scope":["row","col","rowgroup","colgroup"]},"col":{"span":"#int"}}',
     ],
     'cfgAllowTags' => [
         'type' => 'textarea',
-        'value' => 'p,a,img,i,b,u,em,strong,nobr,li,ol,ul,sup,abbr,pre,acronym,blockquote,h1,h2,h3,h4,h5,h6,cut,br,code,table,thead,tbody,tfoot,tr,th,td,video,hr',
+        'value' => 'p,a,img,i,b,u,em,strong,nobr,li,ol,ul,sup,abbr,pre,acronym,blockquote,h1,h2,h3,h4,h5,h6,cut,br,code,table,thead,tbody,tfoot,caption,colgroup,col,tr,th,td,video,hr',
     ],
 
     'cfgSetAutoBrMode' => [
@@ -44,12 +44,12 @@ $tmp = [
     ],
     'cfgSetAutoPregReplace' => [
         'type' => 'textarea',
-        'value' => '[["\/<video>(http|https):\\\\\/\\\\\/(?:www\\\\.|)youtube\\\\.com\\\\\/watch\\\\?v=([a-zA-Z0-9_\\\\-]+)(&.+)?<\\\\\/video>\/Ui","\/<video>(http|https):\\\\\/\\\\\/(?:www\\\\.|)youtu\\\\.be\\\\\/([a-zA-Z0-9_\\\\-]+)([?&].+)?<\\\\\/video>\/Ui"],["<iframe width=\"700\" height=\"394\" src=\"https:\/\/www.youtube.com\/embed\/$2\" allow=\"accelerometer; autoplay; encrypted-media; picture-in-picture\" allowfullscreen title=\"YouTube video player\" loading=\"lazy\" referrerpolicy=\"strict-origin-when-cross-origin\"><\/iframe>","<iframe width=\"700\" height=\"394\" src=\"https:\/\/www.youtube.com\/embed\/$2\" allow=\"accelerometer; autoplay; encrypted-media; picture-in-picture\" allowfullscreen title=\"YouTube video player\" loading=\"lazy\" referrerpolicy=\"strict-origin-when-cross-origin\"><\/iframe>"]]',
+        'value' => '[["\\/<video[^>]*>\\\\s*(?:https?:\\\\\\/\\\\\\/)?(?:(?:www|m|music)\\\\.)?youtube\\\\.com\\\\\\/(?:watch\\\\?(?:[^&]+&)*v=|shorts\\\\\\/|embed\\\\\\/)([a-zA-Z0-9_\\\\-]+)(?:[?&][^<]*)?\\\\s*<\\\\\\/video>\\/Ui","\\/<video[^>]*>\\\\s*(?:https?:\\\\\\/\\\\\\/)?youtu\\\\.be\\\\\\/([a-zA-Z0-9_\\\\-]+)(?:[?&][^<]*)?\\\\s*<\\\\\\/video>\\/Ui"],["<iframe width=\\"700\\" height=\\"394\\" src=\\"https:\\/\\/www.youtube.com\\/embed\\/$1\\" allow=\\"accelerometer; autoplay; encrypted-media; picture-in-picture\\" allowfullscreen title=\\"YouTube video player\\" loading=\\"lazy\\" referrerpolicy=\\"strict-origin-when-cross-origin\\"><\\/iframe>","<iframe width=\\"700\\" height=\\"394\\" src=\\"https:\\/\\/www.youtube.com\\/embed\\/$1\\" allow=\\"accelerometer; autoplay; encrypted-media; picture-in-picture\\" allowfullscreen title=\\"YouTube video player\\" loading=\\"lazy\\" referrerpolicy=\\"strict-origin-when-cross-origin\\"><\\/iframe>"]]',
     ],
 
     'cfgSetTagChilds' => [
         'type' => 'textarea',
-        'value' => '[["ul",["li"],false,true],["ol",["li"],false,true],["table",["tr","thead","tbody","tfoot"],false,true],["thead",["tr"],false,true],["tbody",["tr"],false,true],["tfoot",["tr"],false,true],["tr",["td","th"],false,true]]',
+        'value' => '[["ul",["li"],false,true],["ol",["li"],false,true],["table",["caption","colgroup","tr","thead","tbody","tfoot"],false,true],["colgroup",["col"],false,true],["thead",["tr"],false,true],["tbody",["tr"],false,true],["tfoot",["tr"],false,true],["tr",["td","th"],false,true]]',
     ],
     'cfgSetTagCutWithContent' => [
         'type' => 'textarea',
@@ -57,7 +57,7 @@ $tmp = [
     ],
     'cfgSetTagNoAutoBr' => [
         'type' => 'textarea',
-        'value' => 'ul,ol,object,table,thead,tbody,tfoot,tr',
+        'value' => 'ul,ol,object,table,thead,tbody,tfoot,colgroup,tr',
     ],
     'cfgSetTagParamDefault' => [
         'type' => 'textarea',
@@ -82,7 +82,7 @@ $tmp = [
     ],
     'cfgSetTagShort' => [
         'type' => 'textarea',
-        'value' => 'br,img,hr,cut',
+        'value' => 'br,img,hr,cut,col',
     ],
     'cfgSetTagIsEmpty' => [
         'type' => 'textarea',

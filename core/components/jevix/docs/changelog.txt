@@ -1,5 +1,10 @@
 Changelog for Jevix.
 
+1.4.0 pl
+==============
+- Default config: table caption/colgroup/col and cell colspan/rowspan/scope are now preserved; formatted tables no longer get stray <br> inside sections.
+- YouTube embeds now also convert watch URLs with parameters before v=, /shorts/ and /embed/ URLs, music./m. subdomains, schemeless URLs, and <video> tags with attributes.
+
 1.3.3 pl
 ==============
 - Jevix core is now maintained as the modx-pro/jevix composer package (v1.2.8) with PHP 8 fixes; the abandoned agelxnash/jevix dependency is gone. Repeated processing no longer double-encodes ampersands in links, and entity-obfuscated javascript: URLs are rejected.
