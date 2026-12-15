@@ -89,7 +89,11 @@ $tvRowBefore = $modx2->getObject('modTemplateVarResource', [
     'contentid' => $resource2->get('id'),
 ]);
 echo "TVROW-BEFORE: ", var_export($tvRowBefore ? $tvRowBefore->get('value') : null, true), "\n";
-$modx2->invokeEvent('OnDocFormSave', ['resource' => $resource2]);
+// Invoke on the same instance that updated the plugin properties, after
+// a cache refresh - otherwise invokeEvent may serve stale properties
+// from the system/plugin cache populated before the update.
+$modx->cacheManager->refresh();
+$modx->invokeEvent('OnDocFormSave', ['resource' => $resource2]);
 echo "TV-INMEMORY: ", var_export($resource2->getTVValue('jevixTestTv'), true), "\n";
 // cacheFlag=false: bypass the identity map, whose object still holds
 // the pre-filter value set earlier in this process.
