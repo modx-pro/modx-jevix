@@ -89,10 +89,10 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           VERSION="${TAG_NAME#v}"
-          VERSION="${VERSION%-pl}"
           awk -v ver="$VERSION" '
-            $0 ~ "^" ver " pl[0-9]*$" {print; show=1; next}
-            show && /^[0-9]+\.[0-9]+\.[0-9]+ pl[0-9]*$/ {exit}
+            $0 ~ "^## \\[" ver "(-pl)?\\]" {print; show=1; next}
+            $0 ~ "^" ver "(-pl)?[[:space:]]*\\(" {print; show=1; next}
+            show && (/^## \[/ || /^[0-9]+\.[0-9]+\.[0-9]+/) {exit}
             show {print}
           ' CHANGELOG.md > release-notes.md
           if ! grep -q . release-notes.md; then
