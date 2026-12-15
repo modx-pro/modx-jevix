@@ -31,6 +31,37 @@ $modx->loadClass('transport.modPackageBuilder', '', false, true);
 if (!XPDO_CLI_MODE) {
     echo '<pre>';
 }
+// Stage a copy of the component sources first, then install production
+// dependencies (modx-pro/jevix core) INSIDE the staged copy and strip
+// development artifacts (tests, phpunit config/cache) from it. The working
+// tree (including its vendor/ with dev dependencies) stays untouched, and
+// the built package actually contains vendor/autoload.php - otherwise the
+// snippet fatals on a clean install (modx-pro/modx-jevix#7, #13).
+$stagingRoot = sys_get_temp_dir() . '/modx-jevix-build-' . str_replace('.', '', uniqid('', true));
+// The file vehicle extracts files relative to the source directory basename,
+// so the staged directory itself must be named after the package (jevix);
+// otherwise files land in core/components/<staging-name>/... on install and
+// the snippet cannot load its model class.
+$stagingPath = $stagingRoot . '/' . PKG_NAME_LOWER;
+copyDirectory($sources['source_core'], $stagingPath);
+// Remove the staging tree even when the build aborts midway.
+register_shutdown_function(function () use ($stagingRoot) {
+    if (is_dir($stagingRoot)) {
+        removeDirectory($stagingRoot);
+    }
+});
+if (!installComposerDependencies($modx, $stagingPath)) {
+    $modx->log(modX::LOG_LEVEL_ERROR, 'Aborting build: component dependencies are not installed.');
+    exit(1);
+}
+removeDirectory($stagingPath . '/tests');
+removeDirectory($stagingPath . '/vendor/modx-pro/jevix/tests');
+foreach (['phpunit.xml.dist', '.phpunit.result.cache'] as $devFile) {
+    if (is_file($stagingPath . '/' . $devFile)) {
+        unlink($stagingPath . '/' . $devFile);
+    }
+}
+$modx->log(modX::LOG_LEVEL_INFO, 'Staged package sources in ' . $stagingPath);
 $builder = new modPackageBuilder($modx);
 $builder->createPackage(PKG_NAME_LOWER, PKG_VERSION, PKG_RELEASE);
 $builder->registerNamespace(PKG_NAME_LOWER, false, true, PKG_NAMESPACE_PATH);
@@ -40,7 +71,7 @@ $attributes = [
     'vehicle_class' => 'xPDOFileVehicle',
 ];
 $data = [
-    'source' => $sources['source_core'],
+    'source' => $stagingPath,
     'target' => "return MODX_CORE_PATH . 'components/';",
 ];
 $vehicle = $builder->createVehicle($data, $attributes);
@@ -81,7 +112,12 @@ $builder->setPackageAttributes([
 ]);
 $modx->log(modX::LOG_LEVEL_INFO, 'Added package attributes and setup options.');
 $modx->log(modX::LOG_LEVEL_INFO, 'Packing up transport package zip...');
-$builder->pack();
+$packed = $builder->pack();
+removeDirectory($stagingRoot);
+if ($packed === false) {
+    $modx->log(modX::LOG_LEVEL_ERROR, 'Failed to pack transport package.');
+    exit(1);
+}
 
 $signature = $builder->getSignature();
 if (defined('PKG_AUTO_INSTALL') && PKG_AUTO_INSTALL) {

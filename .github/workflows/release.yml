@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  # Never publish a tag whose commit is not green in CI (lint/unit/build-smoke).
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  build-release:
+    needs: ci
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: modx
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.1"
+          extensions: pdo_mysql, mysqli, gd, zip, json, xml, mbstring, curl, tokenizer
+          coverage: none
+          tools: composer
+
+      - name: Verify tag matches PKG_VERSION
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          TAG_VERSION="${TAG_VERSION%-pl}"
+          PKG_VERSION="$(sed -n "s/define('PKG_VERSION', '\\([^']*\\)'.*/\\1/p" _build/build.config.php)"
+          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
+            echo "PKG_VERSION=${PKG_VERSION} does not match tag ${GITHUB_REF_NAME} (${TAG_VERSION})"
+            exit 1
+          fi
+
+      # Dependencies (modx-pro/jevix core) are installed by the build itself
+      # via installComposerDependencies() in _build/build.transport.php (#7),
+      # from the committed composer.lock. No separate step needed here.
+
+      - name: Setup MODX 2.8.8
+        uses: ./.github/actions/setup-modx
+        with:
+          modx-version: "2.8.8"
+          modx-sha256: "e2eca7e39406a379ae337ccc552d56c69eec0b37697218226a0bbfef50d072a0"
+
+      - name: Disable auto-install for release build
+        run: |
+          sed -i "s/define('PKG_AUTO_INSTALL', true)/define('PKG_AUTO_INSTALL', false)/" _build/build.config.php
+          grep -q "define('PKG_AUTO_INSTALL', false)" _build/build.config.php
+
+      - name: Build transport package
+        run: |
+          php -r '
+          $_SERVER["MODX_BASE_PATH"] = getenv("GITHUB_WORKSPACE") . "/modx/";
+          require getenv("GITHUB_WORKSPACE") . "/_build/build.transport.php";
+          '
+
+      - name: Collect and verify transport package
+        run: |
+          mkdir -p _packages
+          find modx/core/packages -name 'jevix-*.transport.zip' -exec cp -t _packages {} +
+          ls -la _packages/
+          test -n "$(ls _packages/jevix-*.transport.zip 2>/dev/null)"
+          python3 _build/ci/verify-package.py _packages/jevix-*.transport.zip
+          (cd _packages && sha256sum jevix-*.transport.zip > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Prepare release notes
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          VERSION="${VERSION%-pl}"
+          awk -v ver="$VERSION" '
+            $0 ~ "^" ver " pl[0-9]*$" {print; show=1; next}
+            show && /^[0-9]+\.[0-9]+\.[0-9]+ pl[0-9]*$/ {exit}
+            show {print}
+          ' core/components/jevix/docs/changelog.txt > release-notes.md
+          if ! grep -q . release-notes.md; then
+            echo "WARN: no changelog section for ${VERSION}; using compare link fallback" >&2
+            echo "**Full Changelog**: https://github.com/${REPOSITORY}/compare/${TAG_NAME}" > release-notes.md
+          fi
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            _packages/*.transport.zip
+            _packages/SHA256SUMS
+          body_path: release-notes.md
+          fail_on_unmatched_files: true

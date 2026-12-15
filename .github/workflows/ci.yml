@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  push:
+    branches: [modx2, master]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# PHP coverage notes:
+# - lint runs on every PHP the extra claims to support (prod code itself
+#   keeps its old-PHP compatibility, see modx-pro/jevix requires php >=5.4);
+# - unit tests run on 8.1+ because the PHPUnit 10+ test suite resolves
+#   per-platform (composer update below picks 10.x/11.x/12.x by PHP);
+# - the locked job tests the exact shipped lockfile combination
+#   (phpunit 12.5 requires PHP >= 8.3, hence that job's PHP version);
+# - build-smoke uses PHP 8.1: MODX 2.8.8 recommends 8.1+ and excludes
+#   8.4 for the 2.8.x branch (same policy as modx-pro/pdoTools CI).
+
+jobs:
+  lint:
+    name: PHP lint (${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["7.4", "8.0", "8.1", "8.2", "8.3", "8.4", "8.5"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Lint sources
+        run: find _build core -name '*.php' -not -path '*/vendor/*' -print0 | xargs -0 -n1 php -l
+
+  unit:
+    name: Unit (${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.1", "8.2", "8.3", "8.4", "8.5"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring
+          coverage: none
+          tools: composer
+      - name: Audit committed lock file
+        working-directory: core/components/jevix
+        run: composer audit --locked --no-interaction
+      - name: Install dependencies (resolve PHPUnit per PHP version)
+        working-directory: core/components/jevix
+        run: composer update --no-interaction --prefer-dist
+      - name: Unit tests
+        working-directory: core/components/jevix
+        run: composer test
+
+  unit-locked:
+    name: Unit (locked lockfile, PHP 8.3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring
+          coverage: none
+          tools: composer
+      - name: Install from committed lock file
+        working-directory: core/components/jevix
+        run: composer install --no-interaction --prefer-dist
+      - name: Unit tests
+        working-directory: core/components/jevix
+        run: composer test
+
+  build-smoke:
+    name: Build & smoke (MODX 2.8.8)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: modx
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.1"
+          extensions: pdo_mysql, mysqli, gd, zip, json, xml, mbstring, curl, tokenizer
+          coverage: none
+          tools: composer
+
+      - name: Setup MODX 2.8.8
+        uses: ./.github/actions/setup-modx
+        with:
+          modx-version: "2.8.8"
+          modx-sha256: "e2eca7e39406a379ae337ccc552d56c69eec0b37697218226a0bbfef50d072a0"
+
+      - name: Build and install transport package
+        run: |
+          grep -q "define('PKG_AUTO_INSTALL', true)" _build/build.config.php
+          php -r '
+          $_SERVER["MODX_BASE_PATH"] = getenv("GITHUB_WORKSPACE") . "/modx/";
+          require getenv("GITHUB_WORKSPACE") . "/_build/build.transport.php";
+          '
+
+      - name: Verify transport package contents
+        run: |
+          mkdir -p _packages
+          find modx/core/packages -name 'jevix-*.transport.zip' -exec cp -t _packages {} +
+          ls -la _packages/
+          test -n "$(ls _packages/jevix-*.transport.zip 2>/dev/null)"
+          python3 _build/ci/verify-package.py _packages/jevix-*.transport.zip
+
+      - name: Create smoke resource
+        run: |
+          cat > ci-smoke-create-resource.php <<'PHP'
+          <?php
+          $base = getenv('GITHUB_WORKSPACE') . '/modx/';
+          require $base . 'core/model/modx/modx.class.php';
+          $modx = new modX();
+          $modx->initialize('web');
+          if (!$modx->getObject('modSnippet', ['name' => 'Jevix'])) {
+              fwrite(STDERR, "ERROR: Jevix snippet was not installed from the transport package\n");
+              exit(1);
+          }
+          $resource = $modx->newObject('modResource');
+          $resource->fromArray([
+              'pagetitle' => 'Jevix CI smoke',
+              'content' => "[[Jevix? &input=`<b>ok</b> <script>alert(1)</script> www.example.com` &cfgAllowTags=`p,b,a` &cfgAllowTagParams=`{\"a\":[\"href\"]}`]]",
+              'template' => 0,
+              'published' => 1,
+          ]);
+          if (!$resource->save()) {
+              fwrite(STDERR, "ERROR: could not save smoke resource\n");
+              exit(1);
+          }
+          echo $resource->get('id');
+          PHP
+          php ci-smoke-create-resource.php > smoke-resource-id.txt
+          cat smoke-resource-id.txt
+
+      - name: Render smoke page over HTTP
+        run: |
+          (cd modx && php -S 127.0.0.1:8080 > /tmp/php-server.log 2>&1 & echo $! > /tmp/php-server.pid)
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8080/ && break || sleep 1; done
+          curl -fsS "http://127.0.0.1:8080/index.php?id=$(cat smoke-resource-id.txt)" -o smoke.html
+          cat smoke.html
+          grep -q '<b>ok</b>' smoke.html
+          grep -q 'href="http://www.example.com"' smoke.html
+          ! grep -q 'alert(1)' smoke.html
+          echo "OK: smoke page rendered, script cut, autolink present"
