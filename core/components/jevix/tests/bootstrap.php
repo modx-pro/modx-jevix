@@ -17,6 +17,7 @@ if (!is_file($autoload)) {
 require $autoload;
 
 require __DIR__ . '/Stubs/modX.php';
+require __DIR__ . '/Stubs/modResource.php';
 require $componentPath . '/model/jevix.class.php';
 
 if (!defined('MODX_CORE_PATH')) {

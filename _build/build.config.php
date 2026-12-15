@@ -3,7 +3,7 @@
 define('PKG_NAME', 'Jevix');
 define('PKG_NAME_LOWER', strtolower(PKG_NAME));
 
-define('PKG_VERSION', '1.5.0');
+define('PKG_VERSION', '1.6.0');
 define('PKG_RELEASE', 'pl');
 define('PKG_AUTO_INSTALL', true);
 define('PKG_NAMESPACE_PATH', '{core_path}components/' . PKG_NAME_LOWER . '/');
@@ -30,5 +30,6 @@ define('MODX_ASSETS_URL', MODX_BASE_URL . 'assets/');
 define('BUILD_SNIPPET_UPDATE', true);
 define('BUILD_SNIPPET_STATIC', false);
 define('BUILD_RESOLVERS', [
-    'update'
+    'update',
+    'plugin'
 ]);

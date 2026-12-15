@@ -73,6 +73,15 @@ if (!class_exists('modX')) {
         /** @var array<string, mixed> System settings for getOption(). */
         public $settings = [];
 
+        /** @var array<string, int> Existing modTemplateVar objects (name => id). */
+        public $templateVars = [];
+
+        /** @var modResource|null Resource used for modTemplateVarResource lookups. */
+        public $resourceForTvLookup;
+
+        /** @var object|null Current system event stub ($modx->event->name). */
+        public $event;
+
         public function __construct()
         {
             $this->lexicon = new FakeLexicon();
@@ -99,6 +108,23 @@ if (!class_exists('modX')) {
             return $this->loadClassResult;
         }
 
+        public function getObject($class, $criteria = null, $cacheFlag = true)
+        {
+            if ($class === 'modTemplateVar' && is_array($criteria) && isset($criteria['name'])
+                && isset($this->templateVars[$criteria['name']])) {
+                return new StubTemplateVar($this->templateVars[$criteria['name']], $criteria['name']);
+            }
+            if ($class === 'modTemplateVarResource' && is_array($criteria) && isset($criteria['tmplvarid'])
+                && $this->resourceForTvLookup) {
+                $name = array_search($criteria['tmplvarid'], $this->templateVars, true);
+                if ($name !== false && array_key_exists($name, $this->resourceForTvLookup->tvs)) {
+                    return new StubTemplateVarResource($this->resourceForTvLookup->tvs[$name]);
+                }
+            }
+
+            return null;
+        }
+
         public function getOption($key, $options = null, $default = null, $skipEmpty = false)
         {
             return array_key_exists($key, $this->settings) ? $this->settings[$key] : $default;
@@ -107,6 +133,46 @@ if (!class_exists('modX')) {
         public function loggedMessages()
         {
             return array_column($this->logs, 1);
+        }
+    }
+}
+
+if (!class_exists('StubTemplateVar')) {
+    class StubTemplateVar
+    {
+        private $id;
+        private $name;
+
+        public function __construct($id, $name)
+        {
+            $this->id = $id;
+            $this->name = $name;
+        }
+
+        public function get($key)
+        {
+            if ($key === 'id') {
+                return $this->id;
+            }
+
+            return $key === 'name' ? $this->name : null;
+        }
+    }
+}
+
+if (!class_exists('StubTemplateVarResource')) {
+    class StubTemplateVarResource
+    {
+        private $value;
+
+        public function __construct($value)
+        {
+            $this->value = $value;
+        }
+
+        public function get($key)
+        {
+            return $key === 'value' ? $this->value : null;
         }
     }
 }
