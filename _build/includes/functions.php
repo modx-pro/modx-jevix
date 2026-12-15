@@ -50,3 +50,54 @@ function installComposerDependencies($modx, $componentPath)
 
     return true;
 }
+
+/**
+ * Recursively copy a directory tree.
+ *
+ * @param string $source
+ * @param string $destination
+ */
+function copyDirectory($source, $destination)
+{
+    if (!is_dir($destination)) {
+        mkdir($destination, 0777, true);
+    }
+    $items = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::SELF_FIRST
+    );
+    foreach ($items as $item) {
+        $target = $destination . DIRECTORY_SEPARATOR . $items->getSubPathname();
+        if ($item->isDir()) {
+            if (!is_dir($target)) {
+                mkdir($target, 0777, true);
+            }
+        } else {
+            copy($item->getPathname(), $target);
+        }
+    }
+}
+
+/**
+ * Recursively remove a directory tree; missing paths are ignored.
+ *
+ * @param string $path
+ */
+function removeDirectory($path)
+{
+    if (!is_dir($path)) {
+        return;
+    }
+    $items = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+    foreach ($items as $item) {
+        if ($item->isDir()) {
+            rmdir($item->getPathname());
+        } else {
+            unlink($item->getPathname());
+        }
+    }
+    rmdir($path);
+}

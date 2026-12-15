@@ -39,6 +39,24 @@ if (!installComposerDependencies($modx, $sources['source_core'])) {
     $modx->log(modX::LOG_LEVEL_ERROR, 'Aborting build: component dependencies are not installed.');
     exit(1);
 }
+// Stage a copy of the component sources and strip development artifacts
+// (tests, phpunit config/cache) from the copy, so they never ship in the
+// transport package and the working tree stays intact (modx-pro/modx-jevix#13).
+$stagingRoot = sys_get_temp_dir() . '/modx-jevix-build-' . str_replace('.', '', uniqid('', true));
+// The file vehicle extracts files relative to the source directory basename,
+// so the staged directory itself must be named after the package (jevix);
+// otherwise files land in core/components/<staging-name>/... on install and
+// the snippet cannot load its model class.
+$stagingPath = $stagingRoot . '/' . PKG_NAME_LOWER;
+copyDirectory($sources['source_core'], $stagingPath);
+removeDirectory($stagingPath . '/tests');
+removeDirectory($stagingPath . '/vendor/modx-pro/jevix/tests');
+foreach (['phpunit.xml.dist', '.phpunit.result.cache'] as $devFile) {
+    if (is_file($stagingPath . '/' . $devFile)) {
+        unlink($stagingPath . '/' . $devFile);
+    }
+}
+$modx->log(modX::LOG_LEVEL_INFO, 'Staged package sources in ' . $stagingPath);
 $builder = new modPackageBuilder($modx);
 $builder->createPackage(PKG_NAME_LOWER, PKG_VERSION, PKG_RELEASE);
 $builder->registerNamespace(PKG_NAME_LOWER, false, true, PKG_NAMESPACE_PATH);
@@ -48,7 +66,7 @@ $attributes = [
     'vehicle_class' => 'xPDOFileVehicle',
 ];
 $data = [
-    'source' => $sources['source_core'],
+    'source' => $stagingPath,
     'target' => "return MODX_CORE_PATH . 'components/';",
 ];
 $vehicle = $builder->createVehicle($data, $attributes);
@@ -90,6 +108,7 @@ $builder->setPackageAttributes([
 $modx->log(modX::LOG_LEVEL_INFO, 'Added package attributes and setup options.');
 $modx->log(modX::LOG_LEVEL_INFO, 'Packing up transport package zip...');
 $builder->pack();
+removeDirectory($stagingRoot);
 
 $signature = $builder->getSignature();
 if (defined('PKG_AUTO_INSTALL') && PKG_AUTO_INSTALL) {
