@@ -2,10 +2,10 @@
 /**
  * Unit tests for the ModxJevix wrapper (modx-pro/modx-jevix#12).
  *
- * Cases that describe behaviours fixed in later issues (#9, #10)
- * are marked incomplete on purpose: the fix PRs activate them by
- * removing the markTestIncomplete() call. (#8 cases were activated
- * by the #8 PR.)
+ * Cases that describe behaviours fixed in later issues (#10) are
+ * marked incomplete on purpose: the fix PRs activate them by
+ * removing the markTestIncomplete() call. (#8/#9 cases were
+ * activated by their respective PRs.)
  */
 /**
  * Jevix stub whose parse() always throws an Error (Throwable, not
@@ -82,6 +82,7 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
     {
         $beforeLevel = $this->modx->getLogLevel();
         $beforeDisplay = ini_get('display_errors');
+        $beforeReporting = ini_get('error_reporting');
 
         $jevix = $this->jevix([
             'cfgAllowTags' => 'p',
@@ -91,11 +92,98 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
 
         self::assertSame($beforeLevel, $this->modx->getLogLevel());
         self::assertSame($beforeDisplay, ini_get('display_errors'));
+        self::assertSame($beforeReporting, ini_get('error_reporting'));
+    }
+
+    public function testLogErrorsStringFalseDisablesErrorLogging(): void
+    {
+        $config = [
+            'cfgAllowTags' => 'img',
+            'cfgAllowTagParams' => '{"img":["src","width"]}',
+            'logErrors' => 'false',
+        ];
+        $jevix = $this->jevix($config);
+        // width="bad" violates the core #int rule and produces a parse error.
+        $jevix->process('<img src="x.jpg" width="bad">');
+
+        self::assertStringNotContainsString('Jevix errors', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testLogErrorsTrueEnablesErrorLogging(): void
+    {
+        $modx = new modX();
+        $jevix = new ModxJevix($modx, [
+            'cfgAllowTags' => 'img',
+            'cfgAllowTagParams' => '{"img":["src","width"]}',
+            'logErrors' => true,
+        ]);
+        $jevix->process('<img src="x.jpg" width="bad">');
+
+        self::assertStringContainsString('Jevix errors', implode("\n", $modx->loggedMessages()));
+    }
+
+    public function testAllowTagsAcceptsArrayInput(): void
+    {
+        $jevix = $this->jevix(['cfgAllowTags' => ['p', 'b']]);
+
+        self::assertSame('<b>x</b>', $jevix->process('<b>x</b>'));
+    }
+
+    public function testProgrammaticArrayValueForCfgAllowTagParams(): void
+    {
+        $jevix = $this->jevix([
+            'cfgAllowTags' => 'a',
+            'cfgAllowTagParams' => ['a' => ['href']],
+        ]);
+
+        self::assertStringContainsString('<a href="http://www.example.com">', $jevix->process('www.example.com'));
+    }
+
+    public function testUnsupportedValueTypeIsLoggedAndSkipped(): void
+    {
+        $jevix = $this->jevix([
+            'cfgAllowTags' => 'p',
+            'cfgSetTagShort' => 123,
+        ]);
+
+        self::assertSame('x', $jevix->process('x'));
+        self::assertStringContainsString('unsupported value type', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testJsonWithLeadingSpaceIsDecoded(): void
+    {
+        $jevix = $this->jevix([
+            'cfgAllowTags' => 'a',
+            'cfgAllowTagParams' => ' {"a":["href"]}',
+        ]);
+
+        self::assertStringContainsString('<a href="http://www.example.com">', $jevix->process('www.example.com'));
+    }
+
+    public function testBooleanModeMethodsAllNormalized(): void
+    {
+        // AutoLink off via string 'false': no anchor is generated.
+        $jevix = $this->jevix([
+            'cfgAllowTags' => 'p,a',
+            'cfgAllowTagParams' => '{"a":["href"]}',
+            'cfgSetAutoLinkMode' => 'false',
+        ]);
+        self::assertStringNotContainsString('<a href', $jevix->process('www.example.com'));
+
+        // XHTML off via string 'false': <br> instead of <br/>.
+        $jevix = $this->jevix([
+            'cfgAllowTags' => 'p',
+            'cfgSetAutoBrMode' => true,
+            'cfgSetXHTMLMode' => 'false',
+        ]);
+        $out = $jevix->process("line1\nline2");
+        self::assertStringContainsString('<br>', $out);
+        self::assertStringNotContainsString('<br/>', $out);
     }
 
     public function testTrueBooleanEnablesAutoBr(): void
     {
-        foreach ([true, 'true', '1', 1] as $value) {
+        foreach ([true, 'true', '1', 1, 'yes', 'on'] as $value) {
             $jevix = $this->jevix([
                 'cfgAllowTags' => 'p',
                 'cfgSetAutoBrMode' => $value,
@@ -104,17 +192,25 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
         }
     }
 
-    // --- Behaviours that are broken today; activated by the fix PRs ---
+    public function testProcessHandlesScalarAndNonScalarInputs(): void
+    {
+        $jevix = $this->jevix(['cfgAllowTags' => 'p']);
+
+        self::assertSame('', $jevix->process(null));
+        self::assertSame('', $jevix->process(false));
+        self::assertSame('0', $jevix->process(0));
+        self::assertSame('', $jevix->process(['array']));
+        self::assertStringContainsString('must be a string', implode("\n", $this->modx->loggedMessages()));
+    }
 
     public function testZeroStringInputIsProcessed(): void
     {
-        self::markTestIncomplete('Known bug (modx-pro/modx-jevix#9): process() drops input "0" via empty(). Activate in the #9 PR.');
         self::assertSame('0', $this->jevix(jevixDefaultConfig())->process('0'));
     }
 
     public function testFalseBooleanDisablesAutoBr(): void
     {
-        foreach (['false', '0', '', 0, false] as $value) {
+        foreach (['false', '0', '', 0, false, 'no', 'off'] as $value) {
             $jevix = $this->jevix([
                 'cfgAllowTags' => 'p',
                 'cfgSetAutoBrMode' => $value,
@@ -155,7 +251,11 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
         ]);
         $jevix->jevix = new ThrowingJevixStub();
 
-        self::assertSame('original text', $jevix->process('original text'));
+        // Fail closed: unprocessed markup must never leak through on error.
+        self::assertSame(
+            '&lt;script&gt;alert(1)&lt;/script&gt;plain',
+            $jevix->process('<script>alert(1)</script>plain')
+        );
         self::assertStringContainsString('boom', implode("\n", $this->modx->loggedMessages()));
         self::assertSame($beforeLevel, $this->modx->getLogLevel());
         self::assertSame($beforeDisplay, ini_get('display_errors'));

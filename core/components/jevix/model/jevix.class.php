@@ -35,15 +35,25 @@ class ModxJevix
 
     public function process($text = '')
     {
-        if (empty($text)) {
+        if ($text === null || $text === '') {
+            return '';
+        }
+        if (!is_scalar($text)) {
+            $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix process(): text must be a string, ' . gettype($text) . ' given');
+
+            return '';
+        }
+        $text = (string)$text;
+        if ($text === '') {
             return '';
         }
 
         $logLevel = $this->modx->getLogLevel();
         $display_errors = ini_get('display_errors');
         $error_reporting = ini_get('error_reporting');
+        $debug = $this->configBoolean('debug');
 
-        if (!empty($this->config['debug'])) {
+        if ($debug) {
             ini_set('display_errors', 1);
             ini_set('error_reporting', -1);
             $this->modx->setLogLevel(modX::LOG_LEVEL_INFO);
@@ -56,18 +66,21 @@ class ModxJevix
                 $text = $this->jevix->parse($text, $errors);
             } catch (Throwable $e) {
                 $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix exception: ' . $e->getMessage());
+                // Fail closed: never let unprocessed markup through on error.
+                $text = htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
             }
         } catch (Throwable $e) {
             $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix exception: ' . $e->getMessage());
+            $text = htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
         } finally {
-            if (!empty($this->config['debug'])) {
+            if ($debug) {
                 ini_set('display_errors', $display_errors);
                 ini_set('error_reporting', $error_reporting);
                 $this->modx->setLogLevel($logLevel);
             }
         }
 
-        if (!empty($errors) && !empty($this->config['logErrors'])) {
+        if (!empty($errors) && $this->configBoolean('logErrors')) {
             $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix errors: ' . print_r($errors, true));
         }
 
@@ -125,6 +138,7 @@ class ModxJevix
 
         // Other settings
         foreach ($params as $k => $v) {
+            $trimmedValue = is_string($v) ? ltrim($v) : '';
             if (strpos($k, 'cfg') === false) {
                 continue;
             } elseif (!method_exists($this->jevix, $k)) {
@@ -144,7 +158,7 @@ class ModxJevix
                 $this->setParam($k, $v);
             } elseif (empty($v)) {
                 continue;
-            } elseif (is_string($v) && $v[0] != '{' && $v[0] != '[') {
+            } elseif (is_string($v) && $trimmedValue !== '' && $trimmedValue[0] != '{' && $trimmedValue[0] != '[') {
                 $value = array_map('trim', explode(',', $v));
                 $this->setParam($k, $value);
             } else {
@@ -234,6 +248,25 @@ class ModxJevix
     private function isBooleanCfgMethod($method)
     {
         return in_array($method, ['cfgSetAutoBrMode', 'cfgSetAutoLinkMode', 'cfgSetXHTMLMode'], true);
+    }
+
+
+    /**
+     * Boolean config flag (debug, logErrors): snippet properties may
+     * arrive as strings ('false' from combo-boolean overrides), which
+     * empty() would treat as true. Unrecognized values mean false.
+     *
+     * @param string $key
+     * @return bool
+     */
+    private function configBoolean($key)
+    {
+        if (!isset($this->config[$key])) {
+            return false;
+        }
+        $bool = $this->normalizeBooleanValue($this->config[$key]);
+
+        return $bool === null ? false : $bool;
     }
 
 
