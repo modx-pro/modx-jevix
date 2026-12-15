@@ -93,6 +93,33 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
         self::assertSame($beforeDisplay, ini_get('display_errors'));
     }
 
+    public function testLogErrorsStringFalseDisablesErrorLogging(): void
+    {
+        $config = [
+            'cfgAllowTags' => 'img',
+            'cfgAllowTagParams' => '{"img":["src","width"]}',
+            'logErrors' => 'false',
+        ];
+        $jevix = $this->jevix($config);
+        // width="bad" violates the core #int rule and produces a parse error.
+        $jevix->process('<img src="x.jpg" width="bad">');
+
+        self::assertStringNotContainsString('Jevix errors', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testLogErrorsTrueEnablesErrorLogging(): void
+    {
+        $modx = new modX();
+        $jevix = new ModxJevix($modx, [
+            'cfgAllowTags' => 'img',
+            'cfgAllowTagParams' => '{"img":["src","width"]}',
+            'logErrors' => true,
+        ]);
+        $jevix->process('<img src="x.jpg" width="bad">');
+
+        self::assertStringContainsString('Jevix errors', implode("\n", $modx->loggedMessages()));
+    }
+
     public function testTrueBooleanEnablesAutoBr(): void
     {
         foreach ([true, 'true', '1', 1] as $value) {

@@ -34,6 +34,19 @@ class SnippetTest extends PHPUnit\Framework\TestCase
         self::assertStringContainsString('&#91;&#91;~1&#93;&#93;', $out);
     }
 
+    public function testEscapeTagsStringFalseDoesNotEscapeBraces(): void
+    {
+        // The core itself always escapes [ and ] in text; the snippet-level
+        // escapeTags option additionally escapes {, } and backticks.
+        // A string 'false' must behave like boolean false here.
+        $out = $this->runSnippet('see {test}', [
+            'cfgAllowTags' => 'p',
+            'escapeTags' => 'false',
+        ]);
+
+        self::assertStringContainsString('{test}', $out);
+    }
+
     public function testOptionsJsonMergesOverSnippetProperties(): void
     {
         $out = $this->runSnippet('a <b>bold</b>', ['cfgAllowTags' => 'b'], '{"cfgSetAutoBrMode":true}');

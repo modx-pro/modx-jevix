@@ -36,7 +36,10 @@ if (!empty($options) && is_string($options) && $options[0] === '{') {
 $Jevix = new ModxJevix($modx, $scriptProperties);
 $processed = $Jevix->process($input);
 
-if (!empty($scriptProperties['escapeTags'])) {
+$escapeTags = isset($scriptProperties['escapeTags'])
+    ? filter_var($scriptProperties['escapeTags'], FILTER_VALIDATE_BOOLEAN)
+    : false;
+if ($escapeTags) {
     $processed = str_replace(['[', ']', '`', '{', '}'], ['&#91;', '&#93;', '&#96;', '&#123;', '&#125;'], $processed);
 }
 
