@@ -22,7 +22,7 @@ $tmp = [
 
     'cfgAllowTagParams' => [
         'type' => 'textarea',
-        'value' => '{"a":["title","href","target","rel"],"img":{"0":"src","alt":"#text","1":"title","width":"#int","height":"#int"}}',
+        'value' => '{"a":{"0":"title","1":"href","target":["_blank","_self","_parent","_top"],"rel":"#text"},"img":{"0":"src","alt":"#text","1":"title","width":"#int","height":"#int"}}',
     ],
     'cfgAllowTags' => [
         'type' => 'textarea',
@@ -44,7 +44,7 @@ $tmp = [
     ],
     'cfgSetAutoPregReplace' => [
         'type' => 'textarea',
-        'value' => '[["\/<video>(http|https):\\\\\/\\\\\/(?:www\\\\.|)youtube\\\\.com\\\\\/watch\\\\?v=([a-zA-Z0-9_\\\\-]+)(&.+)?<\\\\\/video>\/Ui","\/<video>(http|https):\\\\\/\\\\\/(?:www\\\\.|)youtu\\\\.be\\\\\/([a-zA-Z0-9_\\\\-]+)(&.+)?<\\\\\/video>\/Ui"],["<iframe width=\"700\" height=\"394\" src=\"$1:\/\/www.youtube.com\/embed\/$2\" allow=\"accelerometer; autoplay; encrypted-media; picture-in-picture\" allowfullscreen title=\"YouTube video player\" loading=\"lazy\" referrerpolicy=\"strict-origin-when-cross-origin\"><\/iframe>","<iframe width=\"700\" height=\"394\" src=\"$1:\/\/www.youtube.com\/embed\/$2\" allow=\"accelerometer; autoplay; encrypted-media; picture-in-picture\" allowfullscreen title=\"YouTube video player\" loading=\"lazy\" referrerpolicy=\"strict-origin-when-cross-origin\"><\/iframe>"]]',
+        'value' => '[["\/<video>(http|https):\\\\\/\\\\\/(?:www\\\\.|)youtube\\\\.com\\\\\/watch\\\\?v=([a-zA-Z0-9_\\\\-]+)(&.+)?<\\\\\/video>\/Ui","\/<video>(http|https):\\\\\/\\\\\/(?:www\\\\.|)youtu\\\\.be\\\\\/([a-zA-Z0-9_\\\\-]+)([?&].+)?<\\\\\/video>\/Ui"],["<iframe width=\"700\" height=\"394\" src=\"https:\/\/www.youtube.com\/embed\/$2\" allow=\"accelerometer; autoplay; encrypted-media; picture-in-picture\" allowfullscreen title=\"YouTube video player\" loading=\"lazy\" referrerpolicy=\"strict-origin-when-cross-origin\"><\/iframe>","<iframe width=\"700\" height=\"394\" src=\"https:\/\/www.youtube.com\/embed\/$2\" allow=\"accelerometer; autoplay; encrypted-media; picture-in-picture\" allowfullscreen title=\"YouTube video player\" loading=\"lazy\" referrerpolicy=\"strict-origin-when-cross-origin\"><\/iframe>"]]',
     ],
 
     'cfgSetTagChilds' => [
@@ -57,7 +57,7 @@ $tmp = [
     ],
     'cfgSetTagNoAutoBr' => [
         'type' => 'textarea',
-        'value' => 'ul,ol,object,table,tr',
+        'value' => 'ul,ol,object,table,thead,tbody,tfoot,tr',
     ],
     'cfgSetTagParamDefault' => [
         'type' => 'textarea',

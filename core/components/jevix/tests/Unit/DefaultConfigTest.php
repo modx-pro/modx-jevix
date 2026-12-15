@@ -32,21 +32,27 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
 
     public function testYouTubeWatchUrlBecomesIframe(): void
     {
-        $out = $this->process('<video>https://www.youtube.com/watch?v=abc123XYZ_-&t=10s</video>');
+        // http:// input must still produce an https:// embed (no mixed content).
+        $out = $this->process('<video>http://www.youtube.com/watch?v=abc123XYZ_-&t=10s</video>');
 
         self::assertStringContainsString('<iframe', $out);
         self::assertStringContainsString('src="https://www.youtube.com/embed/abc123XYZ_-"', $out);
         self::assertStringContainsString('allow="accelerometer; autoplay; encrypted-media; picture-in-picture"', $out);
+        self::assertStringContainsString('title="YouTube video player"', $out);
         self::assertStringContainsString('loading="lazy"', $out);
+        self::assertStringContainsString('referrerpolicy="strict-origin-when-cross-origin"', $out);
         self::assertStringNotContainsString('frameborder', $out);
     }
 
     public function testYouTubeShortUrlBecomesIframe(): void
     {
-        $out = $this->process('<video>https://youtu.be/abc123XYZ_-</video>');
+        $out = $this->process('<video>https://youtu.be/abc123XYZ_-?t=42</video>');
 
         self::assertStringContainsString('<iframe', $out);
         self::assertStringContainsString('src="https://www.youtube.com/embed/abc123XYZ_-"', $out);
+        self::assertStringContainsString('allow="accelerometer; autoplay; encrypted-media; picture-in-picture"', $out);
+        self::assertStringContainsString('title="YouTube video player"', $out);
+        self::assertStringContainsString('loading="lazy"', $out);
         self::assertStringContainsString('referrerpolicy="strict-origin-when-cross-origin"', $out);
         self::assertStringNotContainsString('frameborder', $out);
     }
@@ -117,9 +123,28 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
         self::assertStringContainsString('target="_blank"', $out);
         self::assertStringContainsString('rel="noopener noreferrer"', $out);
 
-        // An author-provided rel is kept as-is (rewrite=false in defaults).
-        $out = $this->process('<a href="http://example.com" target="_blank" rel="nofollow">x</a>');
-        self::assertStringContainsString('rel="nofollow"', $out);
+        // An author-provided rel is merged by the core for target=_blank:
+        // author tokens (except opener) are kept, noopener/noreferrer enforced.
+        $out = $this->process('<a href="http://example.com" target="_blank" rel="opener nofollow">x</a>');
+        self::assertStringContainsString('rel="nofollow noopener noreferrer"', $out);
+        self::assertStringNotContainsString('rel="opener', $out);
+    }
+
+    public function testInvalidTargetValueIsDropped(): void
+    {
+        $out = $this->process('<a href="http://example.com" target="evilframe">x</a>');
+
+        self::assertStringContainsString('href="http://example.com"', $out);
+        self::assertStringNotContainsString('evilframe', $out);
+    }
+
+    public function testFormattedTableHasNoBrInsideSections(): void
+    {
+        $out = $this->process("<table>\n<thead>\n<tr><th>h</th></tr>\n</thead>\n<tbody>\n<tr><td>a</td></tr>\n</tbody>\n</table>");
+
+        self::assertStringContainsString('<thead>', $out);
+        self::assertStringContainsString('<tbody>', $out);
+        self::assertStringNotContainsString('<br', $out);
     }
 
     public function testImgObsoleteAttributesAreDropped(): void
