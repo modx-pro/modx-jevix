@@ -164,3 +164,139 @@ jobs:
           grep -q 'href="http://www.example.com"' smoke.html
           ! grep -q 'alert(1)' smoke.html
           echo "OK: smoke page rendered, script cut, autolink present"
+
+  build-smoke-modx3:
+    name: Build & smoke (MODX 3.2.4)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: modx
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mysqli, gd, zip, json, xml, mbstring, curl, tokenizer
+          coverage: none
+          tools: composer
+
+      - name: Setup MODX 3.2.4
+        uses: ./.github/actions/setup-modx
+        with:
+          modx-version: "3.2.4"
+          modx-sha256: "2f594240d58c1c003de89eb5f50f615ee177ec624f48d8494476197048b7adc2"
+
+      - name: Build and install transport package
+        run: |
+          grep -q "define('PKG_AUTO_INSTALL', true)" _build/build.config.php
+          php -r '
+          $_SERVER["MODX_BASE_PATH"] = getenv("GITHUB_WORKSPACE") . "/modx/";
+          require getenv("GITHUB_WORKSPACE") . "/_build/build.transport.php";
+          '
+
+      - name: Verify transport package contents
+        run: |
+          mkdir -p _packages
+          find modx/core/packages -name 'jevix-*.transport.zip' -exec cp -t _packages {} +
+          ls -la _packages/
+          test -n "$(ls _packages/jevix-*.transport.zip 2>/dev/null)"
+          python3 _build/ci/verify-package.py _packages/jevix-*.transport.zip
+
+      - name: Create and render smoke resource
+        run: |
+          cat > ci-smoke-create-resource.php <<'PHP'
+          <?php
+          $base = getenv('GITHUB_WORKSPACE') . '/modx/';
+          require $base . 'core/model/modx/modx.class.php';
+          $modx = new modX();
+          $modx->initialize('web');
+          if (!$modx->getObject('modSnippet', ['name' => 'Jevix'])) {
+              fwrite(STDERR, "ERROR: Jevix snippet was not installed from the transport package\n");
+              exit(1);
+          }
+          $resource = $modx->newObject('modResource');
+          $resource->fromArray([
+              'pagetitle' => 'Jevix CI smoke (MODX 3)',
+              'content' => "[[Jevix? &input=`<b>ok</b> <script>alert(1)</script> www.example.com` &cfgAllowTags=`p,b,a` &cfgAllowTagParams=`{\"a\":[\"href\"]}`]]",
+              'template' => 0,
+              'published' => 1,
+          ]);
+          if (!$resource->save()) {
+              fwrite(STDERR, "ERROR: could not save smoke resource\n");
+              exit(1);
+          }
+          echo $resource->get('id');
+          PHP
+          php ci-smoke-create-resource.php > smoke-resource-id.txt
+          cat smoke-resource-id.txt
+          (cd modx && php -S 127.0.0.1:8080 > /tmp/php-server.log 2>&1 & echo $! > /tmp/php-server.pid)
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8080/ && break || sleep 1; done
+          curl -fsS "http://127.0.0.1:8080/index.php?id=$(cat smoke-resource-id.txt)" -o smoke.html
+          cat smoke.html
+          grep -q '<b>ok</b>' smoke.html
+          grep -q 'href="http://www.example.com"' smoke.html
+          ! grep -q 'alert(1)' smoke.html
+          echo "OK: smoke page rendered on MODX 3, script cut, autolink present"
+
+      - name: Verify plugin on MODX 3
+        run: |
+          cat > ci-smoke-check-plugin.php <<'PHP'
+          <?php
+          $base = getenv('GITHUB_WORKSPACE') . '/modx/';
+          require $base . 'core/model/modx/modx.class.php';
+          $modx = new modX();
+          $modx->initialize('web');
+          $plugin = $modx->getObject('modPlugin', ['name' => 'JevixFilter']);
+          if (!$plugin) {
+              fwrite(STDERR, "ERROR: JevixFilter plugin not installed\n");
+              exit(1);
+          }
+          foreach (['OnBeforeDocFormSave', 'OnDocFormSave'] as $eventName) {
+              $event = $modx->getObject('modPluginEvent', ['pluginid' => $plugin->get('id'), 'event' => $eventName]);
+              if (!$event) {
+                  fwrite(STDERR, "ERROR: JevixFilter $eventName event not registered\n");
+                  exit(1);
+              }
+          }
+          $pluginProps = $plugin->getProperties();
+          if (($pluginProps['fields'] ?? '') !== 'content') {
+              fwrite(STDERR, "ERROR: plugin properties not persisted: " . json_encode($pluginProps) . "\n");
+              exit(1);
+          }
+          echo "PLUGIN-OK props=", json_encode($pluginProps), "\n";
+          $resource = $modx->newObject('modResource');
+          $resource->fromArray([
+              'pagetitle' => 'plugin smoke (MODX 3)',
+              'content' => 'ok <script>alert(1)</script> <b>bold</b>',
+              'template' => 0,
+              'published' => 1,
+          ]);
+          $modx->invokeEvent('OnBeforeDocFormSave', ['resource' => $resource]);
+          $resource->save();
+          $id = $resource->get('id');
+          $modx2 = new modX();
+          $modx2->initialize('web');
+          $fresh = $modx2->getObject('modResource', $id);
+          $content = $fresh ? $fresh->get('content') : '';
+          echo "STORED-CONTENT: $content\n";
+          if (strpos($content, '<script') !== false || strpos($content, 'alert(1)') !== false) {
+              fwrite(STDERR, "ERROR: content was not filtered on save\n");
+              exit(1);
+          }
+          if (strpos($content, '<b>bold</b>') === false) {
+              fwrite(STDERR, "ERROR: expected markup lost during filtering\n");
+              exit(1);
+          }
+          echo "PLUGIN-FILTER-OK\n";
+          PHP
+          php ci-smoke-check-plugin.php
