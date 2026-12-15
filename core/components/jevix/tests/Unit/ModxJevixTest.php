@@ -108,7 +108,6 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
 
     public function testZeroStringInputIsProcessed(): void
     {
-        self::markTestIncomplete('Known bug (modx-pro/modx-jevix#9): process() drops input "0" via empty(). Activate in the #9 PR.');
         self::assertSame('0', $this->jevix(jevixDefaultConfig())->process('0'));
     }
 

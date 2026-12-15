@@ -20,9 +20,19 @@ if (!class_exists('FakeLexicon')) {
         /** @var array<string> */
         public $loaded = [];
 
+        /** @var array<string, string> */
+        private $entries = [
+            'jevix_could_not_load' => 'Could not load Jevix class!',
+        ];
+
         public function load($topic)
         {
             $this->loaded[] = $topic;
+        }
+
+        public function get($key, $params = null)
+        {
+            return isset($this->entries[$key]) ? $this->entries[$key] : '';
         }
     }
 }
@@ -38,6 +48,9 @@ if (!class_exists('modX')) {
 
         /** @var int */
         private $logLevel = 5;
+
+        /** @var bool What loadClass() should return (failure-path tests). */
+        public $loadClassResult = true;
 
         public function __construct()
         {
@@ -62,7 +75,7 @@ if (!class_exists('modX')) {
         public function loadClass($class, $path = '', $seed = true, $transient = false)
         {
             // ModxJevix is already loaded by the test bootstrap.
-            return true;
+            return $this->loadClassResult;
         }
 
         public function loggedMessages()

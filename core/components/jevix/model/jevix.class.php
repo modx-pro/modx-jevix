@@ -35,7 +35,16 @@ class ModxJevix
 
     public function process($text = '')
     {
-        if (empty($text)) {
+        if ($text === null || $text === '') {
+            return '';
+        }
+        if (!is_scalar($text)) {
+            $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix process(): text must be a string, ' . gettype($text) . ' given');
+
+            return '';
+        }
+        $text = (string)$text;
+        if ($text === '') {
             return '';
         }
 
