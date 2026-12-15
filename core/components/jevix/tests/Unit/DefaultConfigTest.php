@@ -152,6 +152,8 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
             'mobile subdomain' => '<video>https://m.youtube.com/watch?v=abc123XYZ_-</video>',
             'video tag with attributes' => '<video width="640" controls>https://youtu.be/abc123XYZ_-</video>',
             'schemeless' => '<video>youtube.com/watch?v=abc123XYZ_-</video>',
+            'amp entity before v=' => '<video>https://www.youtube.com/watch?list=PL123abc&amp;v=abc123XYZ_-</video>',
+            'fragment after id' => '<video>https://youtu.be/abc123XYZ_-#t=10</video>',
         ];
         foreach ($forms as $label => $input) {
             $out = $this->process($input);
@@ -160,6 +162,32 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
 
         self::assertStringNotContainsString('<iframe', $this->process('<video>https://example.com/movie.mp4</video>'));
         self::assertStringNotContainsString('<iframe', $this->process('<video>https://youtube.com.evil.test/watch?v=abc123XYZ_-</video>'));
+    }
+
+    public function testStrayShortCloseTagDoesNotBreakTable(): void
+    {
+        self::assertSame(
+            '<table><colgroup><col></colgroup><tbody><tr><td>x</td></tr></tbody></table>',
+            $this->process('<table><colgroup><col></col></colgroup><tbody><tr><td>x</td></tr></tbody></table>')
+        );
+    }
+
+    public function testEmptyColgroupWithSpanIsKept(): void
+    {
+        $out = $this->process('<table><colgroup span="2"></colgroup><tbody><tr><td>a</td></tr></tbody></table>');
+
+        self::assertStringContainsString('<colgroup span="2"></colgroup>', $out);
+    }
+
+    public function testCellParamValidation(): void
+    {
+        // scope allowlist is case-insensitive (enumerated attribute)
+        $out = $this->process('<table><tr><th scope="COL">h</th></tr></table>');
+        self::assertStringContainsString('scope="COL"', $out);
+
+        // Non-integer colspan is dropped (attribute only, tag survives)
+        $out = $this->process('<table><tr><td colspan="2.5">a</td></tr></table>');
+        self::assertStringContainsString('<td>a</td>', $out);
     }
 
     public function testTargetBlankLinkGetsNoopenerRel(): void

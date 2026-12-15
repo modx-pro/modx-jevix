@@ -22,7 +22,7 @@ $tmp = [
 
     'cfgAllowTagParams' => [
         'type' => 'textarea',
-        'value' => '{"a":{"0":"title","1":"href","target":["_blank","_self","_parent","_top"],"rel":"#text"},"img":{"0":"src","alt":"#text","1":"title","width":"#int","height":"#int"},"td":{"colspan":"#int","rowspan":"#int"},"th":{"colspan":"#int","rowspan":"#int","scope":["row","col","rowgroup","colgroup"]},"col":{"span":"#int"}}',
+        'value' => '{"a":{"0":"title","1":"href","target":["_blank","_self","_parent","_top"],"rel":"#text"},"img":{"0":"src","alt":"#text","1":"title","width":"#int","height":"#int"},"td":{"colspan":"#int","rowspan":"#int"},"th":{"colspan":"#int","rowspan":"#int","scope":["row","col","rowgroup","colgroup"]},"col":{"span":"#int"},"colgroup":{"span":"#int"}}',
     ],
     'cfgAllowTags' => [
         'type' => 'textarea',
@@ -44,7 +44,7 @@ $tmp = [
     ],
     'cfgSetAutoPregReplace' => [
         'type' => 'textarea',
-        'value' => '[["\\/<video[^>]*>\\\\s*(?:https?:\\\\\\/\\\\\\/)?(?:(?:www|m|music)\\\\.)?youtube\\\\.com\\\\\\/(?:watch\\\\?(?:[^&]+&)*v=|shorts\\\\\\/|embed\\\\\\/)([a-zA-Z0-9_\\\\-]+)(?:[?&][^<]*)?\\\\s*<\\\\\\/video>\\/Ui","\\/<video[^>]*>\\\\s*(?:https?:\\\\\\/\\\\\\/)?youtu\\\\.be\\\\\\/([a-zA-Z0-9_\\\\-]+)(?:[?&][^<]*)?\\\\s*<\\\\\\/video>\\/Ui"],["<iframe width=\\"700\\" height=\\"394\\" src=\\"https:\\/\\/www.youtube.com\\/embed\\/$1\\" allow=\\"accelerometer; autoplay; encrypted-media; picture-in-picture\\" allowfullscreen title=\\"YouTube video player\\" loading=\\"lazy\\" referrerpolicy=\\"strict-origin-when-cross-origin\\"><\\/iframe>","<iframe width=\\"700\\" height=\\"394\\" src=\\"https:\\/\\/www.youtube.com\\/embed\\/$1\\" allow=\\"accelerometer; autoplay; encrypted-media; picture-in-picture\\" allowfullscreen title=\\"YouTube video player\\" loading=\\"lazy\\" referrerpolicy=\\"strict-origin-when-cross-origin\\"><\\/iframe>"]]',
+        'value' => '[["\\/<video[^>]*>\\\\s*(?:https?:\\\\\\/\\\\\\/)?(?:(?:www|m|music)\\\\.)?youtube\\\\.com\\\\\\/(?:watch\\\\?(?:[^&]+&(?:amp;)?)*v=|shorts\\\\\\/|embed\\\\\\/)([a-zA-Z0-9_\\\\-]+)(?:[?&#\\\\\\/][^<]*)?\\\\s*<\\\\\\/video>\\/Ui","\\/<video[^>]*>\\\\s*(?:https?:\\\\\\/\\\\\\/)?(?:www\\\\.)?youtu\\\\.be\\\\\\/([a-zA-Z0-9_\\\\-]+)(?:[?&#\\\\\\/][^<]*)?\\\\s*<\\\\\\/video>\\/Ui"],["<iframe width=\\"700\\" height=\\"394\\" src=\\"https:\\/\\/www.youtube.com\\/embed\\/$1\\" allow=\\"accelerometer; autoplay; encrypted-media; picture-in-picture\\" allowfullscreen title=\\"YouTube video player\\" loading=\\"lazy\\" referrerpolicy=\\"strict-origin-when-cross-origin\\"><\\/iframe>","<iframe width=\\"700\\" height=\\"394\\" src=\\"https:\\/\\/www.youtube.com\\/embed\\/$1\\" allow=\\"accelerometer; autoplay; encrypted-media; picture-in-picture\\" allowfullscreen title=\\"YouTube video player\\" loading=\\"lazy\\" referrerpolicy=\\"strict-origin-when-cross-origin\\"><\\/iframe>"]]',
     ],
 
     'cfgSetTagChilds' => [
@@ -86,7 +86,7 @@ $tmp = [
     ],
     'cfgSetTagIsEmpty' => [
         'type' => 'textarea',
-        'value' => '',
+        'value' => 'colgroup',
     ],
 
     'cfgSetXHTMLMode' => [
