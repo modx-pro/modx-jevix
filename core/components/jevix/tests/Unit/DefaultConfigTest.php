@@ -3,9 +3,8 @@
  * Tests for the shipped default snippet configuration
  * (_build/properties/properties.jevix.php) driven through ModxJevix.
  *
- * The remaining case describing a behaviour fixed in a later issue
- * (#3, core library) is marked incomplete on purpose; its fix PR
- * activates it. (#11 cases were activated by the #11 PR.)
+ * All cases, including the core-library ampersand idempotence
+ * (#3, fixed in modx-pro/jevix 1.2.7), are active assertions.
  */
 class DefaultConfigTest extends PHPUnit\Framework\TestCase
 {
@@ -156,12 +155,40 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
         self::assertStringNotContainsString('vspace=', $out);
     }
 
+    public function testEntityObfuscatedJavascriptUrlsAreDropped(): void
+    {
+        $cases = [
+            'jav&#97;script:alert(1)',
+            'javascript&#58;alert(1)',
+            'java&Tab;script:alert(1)',
+            'java&#9;script:alert(1)',
+            'JAV&#65;SCRIPT:alert(1)',
+            'JAV&#X41;SCRIPT:alert(1)',
+        ];
+        foreach ($cases as $href) {
+            $out = $this->process('<a href="' . $href . '">x</a>');
+            self::assertStringNotContainsString('href=', $out, $href);
+            self::assertStringNotContainsString('javascript', mb_strtolower($out, 'UTF-8'), $href);
+        }
+
+        // Functional counterpart: entity-encoded email still gets mailto:
+        // (browsers decode &#64; to @, validation sees the decoded value).
+        $out = $this->process('<a href="mail&#64;yandex.ru">x</a>');
+        self::assertStringContainsString('mailto:mail&#64;yandex.ru', $out);
+    }
+
     public function testRepeatedProcessingIsIdempotentForAmpersandInHref(): void
     {
-        self::markTestIncomplete('Known bug (modx-pro/modx-jevix#3): a second pass turns &amp; into &amp;amp; in href attributes. Fix belongs to the core library (modx-pro/jevix) plus a version bump; activate here afterwards.');
-        $input = '<a href="http://x.test/?a=1&b=2">l</a>';
+        $input = '<a href="http://x.test/?a=1&b=2" title="a & b">l</a>';
         $once = $this->process($input);
 
+        self::assertStringContainsString('href="http://x.test/?a=1&amp;b=2"', $once);
+        self::assertStringContainsString('title="a &amp; b"', $once);
         self::assertSame($once, $this->process($once));
+
+        // Text nodes were already idempotent in the core; keep them pinned.
+        $textOnce = $this->process('Tom & Jerry');
+        self::assertSame('Tom &amp; Jerry', $textOnce);
+        self::assertSame($textOnce, $this->process($textOnce));
     }
 }
