@@ -42,29 +42,43 @@ class ModxJevix
         // values that are still the untouched shipped defaults: snippet
         // calls always carry those defaults, so a plain
         // array_merge($preset, $config) would let them shadow the preset
-        // entirely (caught by the MODX build-smoke rehearsal). An empty
-        // explicit preset falls back to the jevix_preset system setting;
-        // 'article' is the defaults themselves with no overlay.
-        $preset = isset($this->config['preset']) ? $this->config['preset'] : null;
+        // entirely (caught by the MODX build-smoke rehearsal). Keys the
+        // preset does not define are dropped as well when their incoming
+        // value is an untouched default, so article-only behaviour
+        // (e.g. the YouTube auto-preg-replace) cannot leak into strict
+        // presets. An empty explicit preset falls back to the
+        // jevix_preset system setting; 'article' has no overlay.
+        $presetRaw = array_key_exists('preset', $this->config) ? $this->config['preset'] : null;
         unset($this->config['preset']);
-        if (!is_string($preset) || trim($preset) === '') {
-            $preset = $this->modx->getOption('jevix_preset', null, '');
+        $presetName = '';
+        if (is_string($presetRaw) && trim($presetRaw) !== '') {
+            $presetName = mb_strtolower(trim($presetRaw), 'UTF-8');
+        } elseif ($presetRaw !== null && $presetRaw !== '') {
+            $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix error: unknown preset ' . var_export($presetRaw, true) . ' (expected comments, article or strict)');
+        } else {
+            $systemPreset = $this->modx->getOption('jevix_preset', null, '');
+            if (is_string($systemPreset)) {
+                $presetName = mb_strtolower(trim($systemPreset), 'UTF-8');
+            } elseif ($systemPreset !== null && $systemPreset !== '') {
+                $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix error: jevix_preset system setting must be a string, ' . gettype($systemPreset) . ' given');
+            }
         }
         $defaults = $this->getPresetConfig('article');
+        $presetActive = in_array($presetName, ['comments', 'strict'], true);
         $presetConfig = [];
-        if (is_string($preset) && trim($preset) !== '' && trim($preset) !== 'article') {
-            $presetConfig = $this->getPresetConfig(trim($preset));
+        if ($presetActive) {
+            $presetConfig = $this->getPresetConfig($presetName);
+        } elseif ($presetName !== '' && $presetName !== 'article') {
+            // Unknown preset name: let getPresetConfig() log it, treat as no preset.
+            $this->getPresetConfig($presetName);
         }
         $merged = $presetConfig;
         foreach ($this->config as $key => $value) {
-            // A preset value wins over an incoming value only when that
-            // value is still the untouched shipped default; customized
-            // values (and keys the preset does not define) always win.
-            // Absent keys are NOT filled from the defaults layer, so
-            // programmatic partial configs keep their previous meaning.
-            if (array_key_exists($key, $presetConfig)
-                && array_key_exists($key, $defaults)
-                && $defaults[$key] === $value) {
+            if (!$presetActive) {
+                $merged[$key] = $value;
+                continue;
+            }
+            if (array_key_exists($key, $defaults) && $this->isSameAsDefault($key, $value, $defaults[$key])) {
                 continue;
             }
             $merged[$key] = $value;
@@ -190,7 +204,7 @@ class ModxJevix
      * @param string $preset
      * @return array
      */
-    private function getPresetConfig($preset)
+    protected function getPresetConfig($preset)
     {
         switch ($preset) {
             case 'article':
@@ -415,6 +429,51 @@ class ModxJevix
         $bool = $this->normalizeBooleanValue($this->config[$key]);
 
         return $bool === null ? false : $bool;
+    }
+
+
+    /**
+     * Whether an incoming config value still equals the shipped default,
+     * tolerating the representations snippet properties may arrive in:
+     * booleans as '1'/'true'/1, cfgAllowTags as an array, JSON strings
+     * with different whitespace/escaping.
+     *
+     * @param string $key
+     * @param mixed $value
+     * @param mixed $default
+     * @return bool
+     */
+    private function isSameAsDefault($key, $value, $default)
+    {
+        if ($default === $value) {
+            return true;
+        }
+        if (is_bool($default)) {
+            $normalized = $this->normalizeBooleanValue($value);
+
+            return $normalized !== null && $normalized === $default;
+        }
+        if ($key === 'cfgAllowTags' && is_array($value) && is_string($default)) {
+            $defaultTags = array_map('trim', explode(',', $default));
+            $valueTags = [];
+            foreach ($value as $tag) {
+                if (is_scalar($tag)) {
+                    $valueTags[] = trim((string)$tag);
+                }
+            }
+
+            return $valueTags === $defaultTags;
+        }
+        if (is_string($default) && is_string($value)) {
+            $trimmedDefault = ltrim($default);
+            $trimmedValue = ltrim($value);
+            if ($trimmedDefault !== '' && ($trimmedDefault[0] === '{' || $trimmedDefault[0] === '[')
+                && $trimmedValue !== '' && ($trimmedValue[0] === '{' || $trimmedValue[0] === '[')) {
+                return json_decode($trimmedDefault, true) === json_decode($trimmedValue, true);
+            }
+        }
+
+        return false;
     }
 
 

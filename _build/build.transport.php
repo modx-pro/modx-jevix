@@ -120,7 +120,9 @@ foreach ($systemSettings as $setting) {
     $vehicle = $builder->createVehicle($setting, [
         'vehicle_class' => 'xPDOObjectVehicle',
         xPDOTransport::PRESERVE_KEYS => true,
-        xPDOTransport::UPDATE_OBJECT => true,
+        // Never overwrite an existing setting on upgrade: the value is
+        // user-owned configuration (e.g. jevix_preset set in the manager).
+        xPDOTransport::UPDATE_OBJECT => false,
         xPDOTransport::UNIQUE_KEY => 'key',
     ]);
     $builder->putVehicle($vehicle);

@@ -426,6 +426,44 @@ class ModxJevixTest extends PHPUnit\Framework\TestCase
         $out = $jevix->process('<table><tr><td>c</td></tr></table><p>ok</p>');
         self::assertStringNotContainsString('<table', $out);
         self::assertStringContainsString('<p>ok</p>', $out);
+
+        // Article-only behaviours that the preset does not define must not
+        // leak in through untouched shipped defaults: no YouTube iframe
+        // conversion (video is not even allowed), and no exception noise
+        // from article childs rules referencing disallowed tags.
+        $out = $jevix->process('<video>https://youtu.be/abc123XYZ_-</video><ul><li>i</li></ul>');
+        self::assertStringNotContainsString('<iframe', $out);
+        self::assertStringNotContainsString('Jevix exception', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testArrayFormOfDefaultAllowTagsStillLosesToPreset(): void
+    {
+        $config = jevixDefaultConfig();
+        $config['cfgAllowTags'] = array_map('trim', explode(',', $config['cfgAllowTags']));
+        $config['preset'] = 'comments';
+        $jevix = $this->jevix($config);
+
+        self::assertStringNotContainsString('<table', $jevix->process('<table><tr><td>c</td></tr></table>'));
+    }
+
+    public function testNonStringPresetIsLoggedAndDoesNotFallBackToSystemSetting(): void
+    {
+        $this->modx->settings = ['jevix_preset' => 'comments'];
+        $jevix = $this->jevix([
+            'preset' => 123,
+            'cfgAllowTags' => 'table,p',
+        ]);
+
+        $out = $jevix->process('<table><tr><td>c</td></tr></table>');
+        self::assertStringContainsString('<table', $out);
+        self::assertStringContainsString('unknown preset', implode("\n", $this->modx->loggedMessages()));
+    }
+
+    public function testUppercasePresetNameIsAccepted(): void
+    {
+        $jevix = $this->jevix(['preset' => 'COMMENTS']);
+
+        self::assertStringNotContainsString('<table', $jevix->process('<table><tr><td>c</td></tr></table>'));
     }
 
     public function testArticlePresetMatchesShippedDefaults(): void
