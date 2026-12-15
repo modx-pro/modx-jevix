@@ -94,7 +94,7 @@ jobs:
             $0 ~ "^" ver " pl[0-9]*$" {print; show=1; next}
             show && /^[0-9]+\.[0-9]+\.[0-9]+ pl[0-9]*$/ {exit}
             show {print}
-          ' core/components/jevix/docs/changelog.txt > release-notes.md
+          ' CHANGELOG.md > release-notes.md
           if ! grep -q . release-notes.md; then
             echo "WARN: no changelog section for ${VERSION}; using compare link fallback" >&2
             echo "**Full Changelog**: https://github.com/${REPOSITORY}/compare/${TAG_NAME}" > release-notes.md

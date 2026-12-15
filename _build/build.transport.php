@@ -44,6 +44,13 @@ $stagingRoot = sys_get_temp_dir() . '/modx-jevix-build-' . str_replace('.', '', 
 // the snippet cannot load its model class.
 $stagingPath = $stagingRoot . '/' . PKG_NAME_LOWER;
 copyDirectory($sources['source_core'], $stagingPath);
+// The canonical changelog lives at the repository root; the package
+// carries it as docs/changelog.txt inside the staged copy (#15).
+if (is_file($sources['root'] . 'CHANGELOG.md')
+    && !copy($sources['root'] . 'CHANGELOG.md', $stagingPath . '/docs/changelog.txt')) {
+    $modx->log(modX::LOG_LEVEL_ERROR, 'Failed to stage CHANGELOG.md into the package copy.');
+    exit(1);
+}
 // Remove the staging tree even when the build aborts midway.
 register_shutdown_function(function () use ($stagingRoot) {
     if (is_dir($stagingRoot)) {
@@ -106,7 +113,7 @@ if (defined('BUILD_SNIPPET_UPDATE')) {
 
 // Now pack in the license file, readme and setup options
 $builder->setPackageAttributes([
-    'changelog' => file_get_contents($sources['docs'] . 'changelog.txt'),
+    'changelog' => file_get_contents($sources['root'] . 'CHANGELOG.md'),
     'license' => file_get_contents($sources['docs'] . 'license.txt'),
     'readme' => file_get_contents($sources['docs'] . 'readme.txt'),
 ]);

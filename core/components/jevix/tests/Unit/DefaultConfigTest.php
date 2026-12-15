@@ -252,6 +252,21 @@ class DefaultConfigTest extends PHPUnit\Framework\TestCase
         self::assertStringContainsString('mailto:mail&#64;yandex.ru', $out);
     }
 
+    public function testLexiconKeysCoverAllSnippetProperties(): void
+    {
+        $properties = array_keys(jevixDefaultConfig());
+        foreach (['ru', 'en'] as $lang) {
+            $_lang = [];
+            include dirname(__DIR__, 2) . '/lexicon/' . $lang . '/properties.inc.php';
+            foreach ($properties as $name) {
+                self::assertArrayHasKey('jevix_prop_' . $name, $_lang, $lang . ' properties lexicon');
+            }
+            $_lang = [];
+            include dirname(__DIR__, 2) . '/lexicon/' . $lang . '/default.inc.php';
+            self::assertArrayHasKey('jevix_could_not_load', $_lang, $lang . ' default lexicon');
+        }
+    }
+
     public function testRepeatedProcessingIsIdempotentForAmpersandInHref(): void
     {
         $input = '<a href="http://x.test/?a=1&b=2" title="a & b">l</a>';
