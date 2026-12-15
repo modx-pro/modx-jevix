@@ -5,6 +5,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.4.0-pl] - 2026-12-15
+
 ### Added
 
 - Default config: table `caption`/`colgroup`/`col` and cell `colspan`/`rowspan`/`scope` are now preserved; formatted tables no longer get stray `<br>` inside sections.
@@ -19,7 +21,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Changed
 
-- Jevix core is now maintained as the `modx-pro/jevix` composer package (v1.2.8) with PHP 8 fixes; the abandoned `agelxnash/jevix` dependency is gone.
+- Jevix core is now maintained as the `modx-pro/jevix` composer package (v1.2.9) with PHP 8 fixes; the abandoned `agelxnash/jevix` dependency is gone.
 - Configuration is applied once in the constructor; `preProcess`/`postProcess` hooks are wired in.
 - Default `rel` for links is `noopener noreferrer` (author-provided values are merged by the core for `target="_blank"`); obsolete `img` attributes (`align`/`hspace`/`vspace`) are dropped; YouTube embeds use modern iframe attributes.
 
@@ -78,6 +80,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Tuned default properties, enabled tables.
 - Links are now supports modx tags, e.g. `[[~1]]`, `[[+link]]`
 
-## [1.0.0] - 2012-08-28
+## [1.0.0] - 2012-08-29
 
 - Initial release.

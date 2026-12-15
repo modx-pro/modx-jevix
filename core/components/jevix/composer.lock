@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "baa814876a07356ae5c1e173f16143d0",
+    "content-hash": "2cc38f5637a7e0e687792280a40ed317",
     "packages": [
         {
             "name": "modx-pro/jevix",
@@ -1782,7 +1782,7 @@
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
-        "php": ">=5.6",
+        "php": ">=7.4",
         "ext-mbstring": "*"
     },
     "platform-dev": {},

@@ -43,20 +43,23 @@ $stagingRoot = sys_get_temp_dir() . '/modx-jevix-build-' . str_replace('.', '', 
 // otherwise files land in core/components/<staging-name>/... on install and
 // the snippet cannot load its model class.
 $stagingPath = $stagingRoot . '/' . PKG_NAME_LOWER;
-copyDirectory($sources['source_core'], $stagingPath);
-// The canonical changelog lives at the repository root; the package
-// carries it as docs/changelog.txt inside the staged copy (#15).
-if (is_file($sources['root'] . 'CHANGELOG.md')
-    && !copy($sources['root'] . 'CHANGELOG.md', $stagingPath . '/docs/changelog.txt')) {
-    $modx->log(modX::LOG_LEVEL_ERROR, 'Failed to stage CHANGELOG.md into the package copy.');
-    exit(1);
-}
 // Remove the staging tree even when the build aborts midway.
 register_shutdown_function(function () use ($stagingRoot) {
     if (is_dir($stagingRoot)) {
         removeDirectory($stagingRoot);
     }
 });
+copyDirectory($sources['source_core'], $stagingPath);
+// The canonical changelog lives at the repository root; the package
+// carries it as docs/changelog.txt inside the staged copy (#15).
+if (!is_file($sources['root'] . 'CHANGELOG.md')) {
+    $modx->log(modX::LOG_LEVEL_ERROR, 'Root CHANGELOG.md not found; aborting build.');
+    exit(1);
+}
+if (!copy($sources['root'] . 'CHANGELOG.md', $stagingPath . '/docs/changelog.txt')) {
+    $modx->log(modX::LOG_LEVEL_ERROR, 'Failed to stage CHANGELOG.md into the package copy.');
+    exit(1);
+}
 if (!installComposerDependencies($modx, $stagingPath)) {
     $modx->log(modX::LOG_LEVEL_ERROR, 'Aborting build: component dependencies are not installed.');
     exit(1);
