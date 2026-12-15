@@ -31,8 +31,12 @@ class ModxJevix
         $this->jevix = new Jevix();
         $this->modx->lexicon->load('jevix:default');
         // Apply the configuration once, here in the constructor, instead of
-        // on every process() call (#10). Mutating $this->config afterwards
-        // has no effect anymore; pass a fresh ModxJevix for new settings.
+        // on every process() call (#10). Mutating cfg* entries in
+        // $this->config afterwards has no effect anymore; pass a fresh
+        // ModxJevix for new settings. (The debug/logErrors flags are still
+        // read on every process() call.) Note for subclasses: setParams()
+        // is invoked from here, so any state it relies on must live in
+        // property default initializers, not in the subclass constructor body.
         $this->setParams($this->config);
     }
 
@@ -64,19 +68,41 @@ class ModxJevix
         }
 
         $errors = null;
+        $originalText = $text;
+        $parsedText = null;
         try {
-            $text = $this->preProcess($text);
+            $preProcessed = $this->preProcess($text);
+            if (!is_string($preProcessed) && !is_scalar($preProcessed)) {
+                throw new UnexpectedValueException('preProcess() must return a string, ' . gettype($preProcessed) . ' given');
+            }
+            $text = (string)$preProcessed;
             try {
                 $text = $this->jevix->parse($text, $errors);
-                $text = $this->postProcess($text);
+                $parsedText = $text;
             } catch (Throwable $e) {
                 $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix exception: ' . $e->getMessage());
                 // Fail closed: never let unprocessed markup through on error.
                 $text = htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
             }
+            if ($parsedText !== null) {
+                // The parsed text is already sanitized, so a failing or
+                // misbehaving postProcess() must not escape it again -
+                // log and keep the parsed output as-is.
+                try {
+                    $postProcessed = $this->postProcess($parsedText);
+                    if (!is_string($postProcessed) && !is_scalar($postProcessed)) {
+                        $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix exception: postProcess() must return a string, ' . gettype($postProcessed) . ' given; keeping parsed text');
+                    } else {
+                        $text = (string)$postProcessed;
+                    }
+                } catch (Throwable $e) {
+                    $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix exception: ' . $e->getMessage());
+                    $text = $parsedText;
+                }
+            }
         } catch (Throwable $e) {
             $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix exception: ' . $e->getMessage());
-            $text = htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
+            $text = htmlspecialchars((string)$originalText, ENT_QUOTES, 'UTF-8');
         } finally {
             if ($debug) {
                 ini_set('display_errors', $display_errors);
@@ -135,6 +161,10 @@ class ModxJevix
             } elseif (is_array($tags)) {
                 $normalized = [];
                 foreach ($tags as $tag) {
+                    if (!is_scalar($tag)) {
+                        $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix error: cfgAllowTags elements must be scalars, ' . gettype($tag) . ' given; skipping element');
+                        continue;
+                    }
                     $normalized[] = trim((string)$tag);
                 }
                 $tags = $normalized;
@@ -168,8 +198,11 @@ class ModxJevix
                 $this->setParam($k, $bool);
             } elseif (is_bool($v)) {
                 $this->setParam($k, $v);
-            } elseif ($v === '' || $v === null) {
+            } elseif ($v === '' || $v === null || $v === []) {
                 continue;
+            } elseif (is_int($v) || is_float($v)) {
+                $value = array_map('trim', explode(',', (string)$v));
+                $this->setParam($k, $value);
             } elseif (is_string($v) && $trimmedValue !== '' && $trimmedValue[0] != '{' && $trimmedValue[0] != '[') {
                 $value = array_map('trim', explode(',', $v));
                 $this->setParam($k, $value);
