@@ -18,7 +18,13 @@ class ModxJevix
         $this->modx =& $modx;
         $this->config = $config;
         if (!class_exists('Jevix')) {
-            require dirname(__DIR__) . '/vendor/autoload.php';
+            $core = dirname(__DIR__) . '/src/Jevix.php';
+            if (is_file($core)) {
+                require_once $core;
+            } elseif (is_file(dirname(__DIR__) . '/vendor/autoload.php')) {
+                // Legacy installs: composer copy vendored by previous releases.
+                require dirname(__DIR__) . '/vendor/autoload.php';
+            }
         }
         $this->jevix = new Jevix();
         $this->modx->lexicon->load('jevix:default');

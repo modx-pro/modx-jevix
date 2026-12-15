@@ -1,5 +1,8 @@
 {
+    "name": "modx-pro/jevix",
+    "description": "Jevix HTML filter and typographer for MODX Revolution (core vendored in-tree under src/, see modx-pro/modx-jevix#6)",
     "require": {
-        "agelxnash/jevix": "^1.2"
+        "php": ">=5.4",
+        "ext-mbstring": "*"
     }
 }
