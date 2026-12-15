@@ -30,6 +30,10 @@ class ModxJevix
         }
         $this->jevix = new Jevix();
         $this->modx->lexicon->load('jevix:default');
+        // Apply the configuration once, here in the constructor, instead of
+        // on every process() call (#10). Mutating $this->config afterwards
+        // has no effect anymore; pass a fresh ModxJevix for new settings.
+        $this->setParams($this->config);
     }
 
 
@@ -61,9 +65,10 @@ class ModxJevix
 
         $errors = null;
         try {
-            $this->setParams($this->config);
+            $text = $this->preProcess($text);
             try {
                 $text = $this->jevix->parse($text, $errors);
+                $text = $this->postProcess($text);
             } catch (Throwable $e) {
                 $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix exception: ' . $e->getMessage());
                 // Fail closed: never let unprocessed markup through on error.
@@ -89,7 +94,10 @@ class ModxJevix
 
 
     /**
-     * @param $text
+     * Extension hook executed in process() before parsing.
+     * Override in subclasses to transform the raw input text.
+     *
+     * @param string $text
      *
      * @return string
      */
@@ -100,9 +108,13 @@ class ModxJevix
 
 
     /**
-     * @param $text
+     * Extension hook executed in process() after successful parsing
+     * (not applied to fail-closed escaped output on parse errors).
+     * Override in subclasses to transform the parsed text.
      *
-     * @return mixed
+     * @param string $text
+     *
+     * @return string
      */
     public function postProcess($text)
     {
@@ -139,7 +151,7 @@ class ModxJevix
         // Other settings
         foreach ($params as $k => $v) {
             $trimmedValue = is_string($v) ? ltrim($v) : '';
-            if (strpos($k, 'cfg') === false) {
+            if (strpos($k, 'cfg') !== 0) {
                 continue;
             } elseif (!method_exists($this->jevix, $k)) {
                 $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix error: unknown method ' . $k);
@@ -156,7 +168,7 @@ class ModxJevix
                 $this->setParam($k, $bool);
             } elseif (is_bool($v)) {
                 $this->setParam($k, $v);
-            } elseif (empty($v)) {
+            } elseif ($v === '' || $v === null) {
                 continue;
             } elseif (is_string($v) && $trimmedValue !== '' && $trimmedValue[0] != '{' && $trimmedValue[0] != '[') {
                 $value = array_map('trim', explode(',', $v));
