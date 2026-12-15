@@ -31,6 +31,14 @@ $modx->loadClass('transport.modPackageBuilder', '', false, true);
 if (!XPDO_CLI_MODE) {
     echo '<pre>';
 }
+// Install production dependencies (modx-pro/jevix core) into the component
+// vendor directory BEFORE packing the file vehicle, otherwise the built
+// transport package ships without vendor/autoload.php and the snippet
+// fatals on a clean install (modx-pro/modx-jevix#7).
+if (!installComposerDependencies($modx, $sources['source_core'])) {
+    $modx->log(modX::LOG_LEVEL_ERROR, 'Aborting build: component dependencies are not installed.');
+    exit(1);
+}
 $builder = new modPackageBuilder($modx);
 $builder->createPackage(PKG_NAME_LOWER, PKG_VERSION, PKG_RELEASE);
 $builder->registerNamespace(PKG_NAME_LOWER, false, true, PKG_NAMESPACE_PATH);
