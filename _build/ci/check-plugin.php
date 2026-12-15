@@ -9,6 +9,8 @@ $base = getenv('GITHUB_WORKSPACE') . '/modx/';
 require $base . 'core/model/modx/modx.class.php';
 $modx = new modX();
 $modx->initialize('web');
+$modx->setLogLevel(modX::LOG_LEVEL_INFO);
+$modx->setLogTarget('ECHO');
 
 $plugin = $modx->getObject('modPlugin', ['name' => 'JevixFilter']);
 if (!$plugin) {
@@ -38,6 +40,7 @@ $resource->fromArray([
     'published' => 1,
 ]);
 $modx->invokeEvent('OnBeforeDocFormSave', ['resource' => $resource]);
+echo "AFTER-INVOKE-CONTENT: ", $resource->get('content'), "\n";
 $resource->save();
 $id = $resource->get('id');
 
@@ -74,7 +77,13 @@ $resource2->fromArray([
 ]);
 $resource2->save();
 $resource2->setTVValue('jevixTestTv', 'hi <script>alert(2)</script> there');
+$tvRowBefore = $modx2->getObject('modTemplateVarResource', [
+    'tmplvarid' => $tv->get('id'),
+    'contentid' => $resource2->get('id'),
+]);
+echo "TVROW-BEFORE: ", var_export($tvRowBefore ? $tvRowBefore->get('value') : null, true), "\n";
 $modx2->invokeEvent('OnDocFormSave', ['resource' => $resource2]);
+echo "TV-INMEMORY: ", var_export($resource2->getTVValue('jevixTestTv'), true), "\n";
 $tvRow = $modx2->getObject('modTemplateVarResource', [
     'tmplvarid' => $tv->get('id'),
     'contentid' => $resource2->get('id'),
