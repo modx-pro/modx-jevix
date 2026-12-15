@@ -18,12 +18,14 @@ class ModxJevix
         $this->modx =& $modx;
         $this->config = $config;
         if (!class_exists('Jevix')) {
-            $core = dirname(__DIR__) . '/src/Jevix.php';
-            if (is_file($core)) {
-                require_once $core;
-            } elseif (is_file(dirname(__DIR__) . '/vendor/autoload.php')) {
-                // Legacy installs: composer copy vendored by previous releases.
-                require dirname(__DIR__) . '/vendor/autoload.php';
+            $autoload = dirname(__DIR__) . '/vendor/autoload.php';
+            if (is_file($autoload)) {
+                require_once $autoload;
+            } else {
+                $message = 'Jevix core is not installed: run "composer install" in core/components/jevix/ '
+                    . '(or rebuild the transport package, see modx-pro/modx-jevix#7)';
+                $this->modx->log(xPDO::LOG_LEVEL_ERROR, $message);
+                throw new RuntimeException($message);
             }
         }
         $this->jevix = new Jevix();
