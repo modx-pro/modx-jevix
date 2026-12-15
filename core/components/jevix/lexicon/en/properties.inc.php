@@ -21,3 +21,4 @@ $_lang['jevix_prop_input'] = 'Text for filtering.';
 $_lang['jevix_prop_debug'] = 'Show all errors and notices on the screen. Only for development.';
 $_lang['jevix_prop_logErrors'] = 'Log all errors of processing to the system log.';
 $_lang['jevix_prop_escapeTags'] = 'Enable escaping of MODX and Fenom tags, so they will not execute on the page.';
+$_lang['jevix_prop_preset'] = 'Configuration preset: comments, strict, or article (package defaults). Empty falls back to the jevix_preset system setting; explicit properties always override the preset.';

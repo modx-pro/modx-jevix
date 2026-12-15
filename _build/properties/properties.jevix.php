@@ -19,6 +19,10 @@ $tmp = [
         'type' => 'combo-boolean',
         'value' => false,
     ],
+    'preset' => [
+        'type' => 'textfield',
+        'value' => '',
+    ],
 
     'cfgAllowTagParams' => [
         'type' => 'textarea',

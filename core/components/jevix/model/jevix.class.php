@@ -37,6 +37,39 @@ class ModxJevix
         // read on every process() call.) Note for subclasses: setParams()
         // is invoked from here, so any state it relies on must live in
         // property default initializers, not in the subclass constructor body.
+        // Preset merge (#14): preset values (comments|strict) form the
+        // base layer. Incoming config wins over the preset - except for
+        // values that are still the untouched shipped defaults: snippet
+        // calls always carry those defaults, so a plain
+        // array_merge($preset, $config) would let them shadow the preset
+        // entirely (caught by the MODX build-smoke rehearsal). An empty
+        // explicit preset falls back to the jevix_preset system setting;
+        // 'article' is the defaults themselves with no overlay.
+        $preset = isset($this->config['preset']) ? $this->config['preset'] : null;
+        unset($this->config['preset']);
+        if (!is_string($preset) || trim($preset) === '') {
+            $preset = $this->modx->getOption('jevix_preset', null, '');
+        }
+        $defaults = $this->getPresetConfig('article');
+        $presetConfig = [];
+        if (is_string($preset) && trim($preset) !== '' && trim($preset) !== 'article') {
+            $presetConfig = $this->getPresetConfig(trim($preset));
+        }
+        $merged = $presetConfig;
+        foreach ($this->config as $key => $value) {
+            // A preset value wins over an incoming value only when that
+            // value is still the untouched shipped default; customized
+            // values (and keys the preset does not define) always win.
+            // Absent keys are NOT filled from the defaults layer, so
+            // programmatic partial configs keep their previous meaning.
+            if (array_key_exists($key, $presetConfig)
+                && array_key_exists($key, $defaults)
+                && $defaults[$key] === $value) {
+                continue;
+            }
+            $merged[$key] = $value;
+        }
+        $this->config = $merged;
         $this->setParams($this->config);
     }
 
@@ -145,6 +178,76 @@ class ModxJevix
     public function postProcess($text)
     {
         return $text;
+    }
+
+
+    /**
+     * Named preset configurations (#14). Presets only supply defaults:
+     * explicitly passed cfg* config always overrides preset values.
+     * 'article' returns the shipped snippet defaults (kept in sync with
+     * _build/properties/properties.jevix.php by a dedicated test).
+     *
+     * @param string $preset
+     * @return array
+     */
+    private function getPresetConfig($preset)
+    {
+        switch ($preset) {
+            case 'article':
+                return array (
+  'cfgAllowTagParams' => '{"a":{"0":"title","1":"href","target":["_blank","_self","_parent","_top"],"rel":"#text"},"img":{"0":"src","alt":"#text","1":"title","width":"#int","height":"#int"},"td":{"colspan":"#int","rowspan":"#int"},"th":{"colspan":"#int","rowspan":"#int","scope":["row","col","rowgroup","colgroup"]},"col":{"span":"#int"},"colgroup":{"span":"#int"}}',
+  'cfgAllowTags' => 'p,a,img,i,b,u,em,strong,nobr,li,ol,ul,sup,abbr,pre,acronym,blockquote,h1,h2,h3,h4,h5,h6,cut,br,code,table,thead,tbody,tfoot,caption,colgroup,col,tr,th,td,video,hr',
+  'cfgSetAutoBrMode' => true,
+  'cfgSetAutoLinkMode' => true,
+  'cfgSetAutoReplace' => '[["+/-","(c)","(с)","(r)","(C)","(С)","(R)"],["±","©","©","®","©","©","®"]]',
+  'cfgSetAutoPregReplace' => '[["\\/<video[^>]*>\\\\s*(?:https?:\\\\\\/\\\\\\/)?(?:(?:www|m|music)\\\\.)?youtube\\\\.com\\\\\\/(?:watch\\\\?(?:[^&]+&(?:amp;)?)*v=|shorts\\\\\\/|embed\\\\\\/)([a-zA-Z0-9_\\\\-]+)(?:[?&#\\\\\\/][^<]*)?\\\\s*<\\\\\\/video>\\/Ui","\\/<video[^>]*>\\\\s*(?:https?:\\\\\\/\\\\\\/)?(?:www\\\\.)?youtu\\\\.be\\\\\\/([a-zA-Z0-9_\\\\-]+)(?:[?&#\\\\\\/][^<]*)?\\\\s*<\\\\\\/video>\\/Ui"],["<iframe width=\\"700\\" height=\\"394\\" src=\\"https:\\/\\/www.youtube.com\\/embed\\/$1\\" allow=\\"accelerometer; autoplay; encrypted-media; picture-in-picture\\" allowfullscreen title=\\"YouTube video player\\" loading=\\"lazy\\" referrerpolicy=\\"strict-origin-when-cross-origin\\"><\\/iframe>","<iframe width=\\"700\\" height=\\"394\\" src=\\"https:\\/\\/www.youtube.com\\/embed\\/$1\\" allow=\\"accelerometer; autoplay; encrypted-media; picture-in-picture\\" allowfullscreen title=\\"YouTube video player\\" loading=\\"lazy\\" referrerpolicy=\\"strict-origin-when-cross-origin\\"><\\/iframe>"]]',
+  'cfgSetTagChilds' => '[["ul",["li"],false,true],["ol",["li"],false,true],["table",["caption","colgroup","tr","thead","tbody","tfoot"],false,true],["colgroup",["col"],false,true],["thead",["tr"],false,true],["tbody",["tr"],false,true],["tfoot",["tr"],false,true],["tr",["td","th"],false,true]]',
+  'cfgSetTagCutWithContent' => 'script,object,iframe,style',
+  'cfgSetTagNoAutoBr' => 'ul,ol,object,table,thead,tbody,tfoot,colgroup,tr',
+  'cfgSetTagParamDefault' => '[["a","rel","noopener noreferrer",false]]',
+  'cfgSetTagParamsRequired' => '{"img":["src"],"a":["href"]}',
+  'cfgSetTagNoTypography' => 'pre,code,video',
+  'cfgSetTagPreformatted' => 'pre,code',
+  'cfgSetTagBlockType' => '["h4","h5","h6","ol","ul","blockquote","pre","code","video"]',
+  'cfgSetTagShort' => 'br,img,hr,cut,col',
+  'cfgSetTagIsEmpty' => 'colgroup',
+  'cfgSetXHTMLMode' => false,
+);
+
+            case 'comments':
+                return [
+                    'cfgAllowTags' => 'p,a,br,blockquote,code,pre,i,b,u,em,strong,ul,ol,li',
+                    'cfgAllowTagParams' => '{"a":{"0":"title","1":"href","target":["_blank","_self","_parent","_top"],"rel":"#text"}}',
+                    'cfgSetTagParamsRequired' => '{"a":["href"]}',
+                    'cfgSetTagParamDefault' => '[["a","rel","noopener noreferrer",false]]',
+                    'cfgSetTagCutWithContent' => 'script,object,iframe,style',
+                    'cfgSetTagShort' => 'br',
+                    'cfgSetTagPreformatted' => 'pre',
+                    'cfgSetTagNoTypography' => 'code,pre',
+                    'cfgSetTagChilds' => '[["ul",["li"],false,true],["ol",["li"],false,true]]',
+                    'cfgSetTagNoAutoBr' => 'ul,ol',
+                    'cfgSetTagBlockType' => '["blockquote","pre","code","ul","ol"]',
+                    'cfgSetAutoBrMode' => true,
+                    'cfgSetAutoLinkMode' => true,
+                ];
+
+            case 'strict':
+                return [
+                    'cfgAllowTags' => 'p,br,b,i,em,strong,u,a',
+                    'cfgAllowTagParams' => '{"a":["href"]}',
+                    'cfgSetTagParamsRequired' => '{"a":["href"]}',
+                    'cfgSetTagCutWithContent' => 'script,object,iframe,style',
+                    'cfgSetTagShort' => 'br',
+                    'cfgSetTagBlockType' => '["p"]',
+                    'cfgSetAutoBrMode' => true,
+                    'cfgSetAutoLinkMode' => true,
+                ];
+
+            default:
+                $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix error: unknown preset "' . $preset . '" (expected comments, article or strict)');
+
+                return [];
+        }
     }
 
 
