@@ -5,6 +5,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.6.0-pl] - 2026-12-15
+
 ### Added
 
 - `JevixFilter` plugin filtering configured resource fields/TVs through Jevix on save (`OnBeforeDocFormSave`/`OnDocFormSave`), with field list and preset controllable via plugin properties (recursion-safe by idempotent filtering).
