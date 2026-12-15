@@ -84,10 +84,12 @@ $tvRowBefore = $modx2->getObject('modTemplateVarResource', [
 echo "TVROW-BEFORE: ", var_export($tvRowBefore ? $tvRowBefore->get('value') : null, true), "\n";
 $modx2->invokeEvent('OnDocFormSave', ['resource' => $resource2]);
 echo "TV-INMEMORY: ", var_export($resource2->getTVValue('jevixTestTv'), true), "\n";
+// cacheFlag=false: bypass the identity map, whose object still holds
+// the pre-filter value set earlier in this process.
 $tvRow = $modx2->getObject('modTemplateVarResource', [
     'tmplvarid' => $tv->get('id'),
     'contentid' => $resource2->get('id'),
-]);
+], false);
 $tvContent = $tvRow ? (string)$tvRow->get('value') : '';
 echo "STORED-TV: $tvContent\n";
 if (strpos($tvContent, '<script') !== false || strpos($tvContent, 'alert(2)') !== false) {

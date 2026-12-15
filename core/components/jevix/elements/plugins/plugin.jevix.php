@@ -140,8 +140,11 @@ foreach ($fields as $field) {
         }
         $filtered = $jevix->process((string)$original);
         if ($filtered !== (string)$original) {
-            $resource->setTVValue($field, $filtered);
-            $changed = true;
+            if ($resource->setTVValue($field, $filtered)) {
+                $changed = true;
+            } else {
+                $modx->log(modX::LOG_LEVEL_ERROR, 'Jevix plugin: could not save TV value for field "' . $field . '"');
+            }
         }
     } else {
         if ($isBeforeSave === false && $eventName !== '') {
