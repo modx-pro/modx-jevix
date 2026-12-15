@@ -5,10 +5,13 @@
  */
 class SnippetTest extends PHPUnit\Framework\TestCase
 {
-    private function runSnippet($input, array $scriptProperties = [], $options = null, $modx = null)
+    private function runSnippet($input, $scriptProperties = [], $options = null, $modx = null, $setInput = true)
     {
         if ($modx === null) {
             $modx = new modX();
+        }
+        if (!$setInput) {
+            unset($input);
         }
 
         return include dirname(__DIR__, 2) . '/elements/snippets/snippet.jevix.php';
@@ -49,9 +52,13 @@ class SnippetTest extends PHPUnit\Framework\TestCase
 
     public function testOptionsJsonMergesOverSnippetProperties(): void
     {
-        $out = $this->runSnippet('a <b>bold</b>', ['cfgAllowTags' => 'b'], '{"cfgSetAutoBrMode":true}');
+        // Observable effect of the options: AutoBr turns the newline into
+        // <br/>. If options were silently ignored (or replaced the
+        // properties, losing cfgAllowTags=b), this output would differ.
+        $out = $this->runSnippet("a\n<b>x</b> <p>y</p>", ['cfgAllowTags' => 'b'], '{"cfgSetAutoBrMode":true}');
 
-        self::assertSame('a <b>bold</b>', $out);
+        // Jevix uses \r\n as its newline sequence after <br/>.
+        self::assertSame('a<br/>' . "\r\n" . '<b>x</b> y', $out);
     }
 
     public function testZeroInputGoesThroughSnippet(): void
@@ -90,5 +97,32 @@ class SnippetTest extends PHPUnit\Framework\TestCase
 
         self::assertSame('Could not load Jevix class!', $out);
         self::assertStringContainsString('could not load ModxJevix', implode("\n", $modx->loggedMessages()));
+        self::assertSame(modX::LOG_LEVEL_ERROR, $modx->logs[0][0]);
+    }
+
+    public function testNullAndFalseInputsReturnEmptyString(): void
+    {
+        self::assertSame('', $this->runSnippet(null, ['cfgAllowTags' => 'p']));
+        self::assertSame('', $this->runSnippet(false, ['cfgAllowTags' => 'p']));
+    }
+
+    public function testObjectInputReturnsEmptyStringAndLogs(): void
+    {
+        $modx = new modX();
+
+        self::assertSame('', $this->runSnippet(new stdClass(), [], null, $modx));
+        self::assertStringContainsString('must be a string', implode("\n", $modx->loggedMessages()));
+    }
+
+    public function testUndefinedInputReturnsEmptyString(): void
+    {
+        self::assertSame('', $this->runSnippet('ignored', [], null, null, false));
+    }
+
+    public function testNonArrayScriptPropertiesAreIgnored(): void
+    {
+        // Falls back to empty properties: no tags are allowed by default,
+        // tag markup is stripped but its text content is kept.
+        self::assertSame('a bold', $this->runSnippet('a <b>bold</b>', 'string-props'));
     }
 }

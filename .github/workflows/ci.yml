@@ -4,6 +4,7 @@ on:
   push:
     branches: [modx2, master]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -13,6 +14,8 @@ permissions:
 #   keeps its old-PHP compatibility, see modx-pro/jevix requires php >=5.4);
 # - unit tests run on 8.1+ because the PHPUnit 10+ test suite resolves
 #   per-platform (composer update below picks 10.x/11.x/12.x by PHP);
+# - the locked job tests the exact shipped lockfile combination
+#   (phpunit 12.5 requires PHP >= 8.3, hence that job's PHP version);
 # - build-smoke uses PHP 8.1: MODX 2.8.8 recommends 8.1+ and excludes
 #   8.4 for the 2.8.x branch (same policy as modx-pro/pdoTools CI).
 
@@ -48,12 +51,30 @@ jobs:
           extensions: mbstring
           coverage: none
           tools: composer
+      - name: Audit committed lock file
+        working-directory: core/components/jevix
+        run: composer audit --locked --no-interaction
       - name: Install dependencies (resolve PHPUnit per PHP version)
         working-directory: core/components/jevix
         run: composer update --no-interaction --prefer-dist
-      - name: Composer audit
+      - name: Unit tests
         working-directory: core/components/jevix
-        run: composer audit --locked --no-interaction
+        run: composer test
+
+  unit-locked:
+    name: Unit (locked lockfile, PHP 8.3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring
+          coverage: none
+          tools: composer
+      - name: Install from committed lock file
+        working-directory: core/components/jevix
+        run: composer install --no-interaction --prefer-dist
       - name: Unit tests
         working-directory: core/components/jevix
         run: composer test
@@ -83,51 +104,11 @@ jobs:
           coverage: none
           tools: composer
 
-      - name: Download MODX 2.8.8-pl
-        run: |
-          curl -fsSL -o modx.zip https://modx.s3.amazonaws.com/releases/2.8.8/modx-2.8.8-pl.zip
-          echo "e2eca7e39406a379ae337ccc552d56c69eec0b37697218226a0bbfef50d072a0  modx.zip" | sha256sum -c -
-          unzip -q modx.zip
-          mv modx-2.8.8-pl modx
-          rm modx.zip
-
-      - name: Install MODX (CLI)
-        working-directory: modx
-        run: |
-          MODX_ROOT="${GITHUB_WORKSPACE}/modx"
-          cat > setup/config.xml <<XML
-          <modx>
-            <database_type>mysql</database_type>
-            <database_server>127.0.0.1</database_server>
-            <database>modx</database>
-            <database_user>root</database_user>
-            <database_password>root</database_password>
-            <database_connection_charset>utf8mb4</database_connection_charset>
-            <database_charset>utf8mb4</database_charset>
-            <database_collation>utf8mb4_unicode_ci</database_collation>
-            <table_prefix>modx_</table_prefix>
-            <https_port>443</https_port>
-            <http_host>localhost</http_host>
-            <inplace>0</inplace>
-            <unpacked>0</unpacked>
-            <language>en</language>
-            <cmsadmin>admin</cmsadmin>
-            <cmspassword>AdminAdmin1</cmspassword>
-            <cmsadminemail>admin@example.com</cmsadminemail>
-            <core_path>${MODX_ROOT}/core/</core_path>
-            <context_mgr_path>${MODX_ROOT}/manager/</context_mgr_path>
-            <context_mgr_url>/manager/</context_mgr_url>
-            <context_connectors_path>${MODX_ROOT}/connectors/</context_connectors_path>
-            <context_connectors_url>/connectors/</context_connectors_url>
-            <context_web_path>${MODX_ROOT}/</context_web_path>
-            <context_web_url>/</context_web_url>
-            <remove_setup_directory>0</remove_setup_directory>
-          </modx>
-          XML
-          sed -i 's/^[[:space:]]*//' setup/config.xml
-          php setup/index.php --installmode=new --config="${MODX_ROOT}/setup/config.xml"
-          test -f core/config/config.inc.php
-          test -f config.core.php
+      - name: Setup MODX 2.8.8
+        uses: ./.github/actions/setup-modx
+        with:
+          modx-version: "2.8.8"
+          modx-sha256: "e2eca7e39406a379ae337ccc552d56c69eec0b37697218226a0bbfef50d072a0"
 
       - name: Build and install transport package
         run: |
@@ -143,29 +124,7 @@ jobs:
           find modx/core/packages -name 'jevix-*.transport.zip' -exec cp -t _packages {} +
           ls -la _packages/
           test -n "$(ls _packages/jevix-*.transport.zip 2>/dev/null)"
-          python3 - <<'PY'
-          import glob, sys, zipfile
-          zpath = glob.glob('_packages/jevix-*.transport.zip')[0]
-          with zipfile.ZipFile(zpath) as zf:
-              names = zf.namelist()
-              manifests = [n for n in names if n.endswith('manifest.php') or n.endswith('/manifest') or n == 'manifest']
-              if not manifests:
-                  print('ERROR: no manifest in transport zip', file=sys.stderr); sys.exit(1)
-              for name in manifests:
-                  if b'xPDOObjectVehicle' not in zf.read(name):
-                      print(f'ERROR: no xPDOObjectVehicle marker in {name}', file=sys.stderr); sys.exit(1)
-                  print(f'OK: {name} contains an xPDOObjectVehicle marker')
-              if not any('/jevix/vendor/autoload.php' in n or n.endswith('/jevix/vendor/autoload.php') for n in names):
-                  print('ERROR: vendor/autoload.php missing from package (composer install at build time broken?)', file=sys.stderr); sys.exit(1)
-              if not any('/vendor/modx-pro/jevix/src/Jevix.php' in n for n in names):
-                  print('ERROR: Jevix core missing from package', file=sys.stderr); sys.exit(1)
-              leaks = [n for n in names if '/jevix/tests/' in n or '/jevix/vendor/modx-pro/jevix/tests/' in n or n.endswith('phpunit.xml.dist')]
-              if leaks:
-                  print('ERROR: test/dev files leaked into transport package:', file=sys.stderr)
-                  print('\n'.join(leaks[:20]), file=sys.stderr); sys.exit(1)
-              print('OK: vendor present, Jevix core present, no tests/ leak')
-              print('package ready:', zpath)
-          PY
+          python3 _build/ci/verify-package.py _packages/jevix-*.transport.zip
 
       - name: Create smoke resource
         run: |

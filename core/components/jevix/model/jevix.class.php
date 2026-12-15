@@ -66,9 +66,12 @@ class ModxJevix
                 $text = $this->jevix->parse($text, $errors);
             } catch (Throwable $e) {
                 $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix exception: ' . $e->getMessage());
+                // Fail closed: never let unprocessed markup through on error.
+                $text = htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
             }
         } catch (Throwable $e) {
             $this->modx->log(modX::LOG_LEVEL_ERROR, 'Jevix exception: ' . $e->getMessage());
+            $text = htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
         } finally {
             if ($debug) {
                 ini_set('display_errors', $display_errors);
@@ -135,6 +138,7 @@ class ModxJevix
 
         // Other settings
         foreach ($params as $k => $v) {
+            $trimmedValue = is_string($v) ? ltrim($v) : '';
             if (strpos($k, 'cfg') === false) {
                 continue;
             } elseif (!method_exists($this->jevix, $k)) {
@@ -154,7 +158,7 @@ class ModxJevix
                 $this->setParam($k, $v);
             } elseif (empty($v)) {
                 continue;
-            } elseif (is_string($v) && $v[0] != '{' && $v[0] != '[') {
+            } elseif (is_string($v) && $trimmedValue !== '' && $trimmedValue[0] != '{' && $trimmedValue[0] != '[') {
                 $value = array_map('trim', explode(',', $v));
                 $this->setParam($k, $value);
             } else {

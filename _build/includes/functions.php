@@ -20,9 +20,12 @@ function getSnippetContent($filename)
  */
 function installComposerDependencies($modx, $componentPath)
 {
-    $composer = trim((string)shell_exec('command -v composer 2>/dev/null'));
-    if ($composer === '') {
-        $modx->log(modX::LOG_LEVEL_ERROR, 'Composer executable not found in PATH; cannot install component dependencies in ' . $componentPath);
+    $composer = getenv('COMPOSER_BINARY');
+    if ($composer === false || trim($composer) === '') {
+        $composer = trim((string)shell_exec('command -v composer 2>/dev/null'));
+    }
+    if ($composer === '' || !function_exists('exec')) {
+        $modx->log(modX::LOG_LEVEL_ERROR, 'Composer executable not found (set COMPOSER_BINARY or add composer to PATH; exec() must be enabled); cannot install component dependencies in ' . $componentPath);
 
         return false;
     }
@@ -31,7 +34,7 @@ function installComposerDependencies($modx, $componentPath)
         . ' && ' . escapeshellarg($composer)
         . ' install --no-dev --prefer-dist --optimize-autoloader --no-interaction 2>&1';
     $output = [];
-    $exitCode = 0;
+    $exitCode = -1;
     exec($command, $output, $exitCode);
     foreach ($output as $line) {
         $modx->log(modX::LOG_LEVEL_INFO, $line);
@@ -59,8 +62,8 @@ function installComposerDependencies($modx, $componentPath)
  */
 function copyDirectory($source, $destination)
 {
-    if (!is_dir($destination)) {
-        mkdir($destination, 0777, true);
+    if (!is_dir($destination) && !mkdir($destination, 0750, true)) {
+        throw new RuntimeException('Could not create directory ' . $destination);
     }
     $items = new RecursiveIteratorIterator(
         new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS),
@@ -68,12 +71,22 @@ function copyDirectory($source, $destination)
     );
     foreach ($items as $item) {
         $target = $destination . DIRECTORY_SEPARATOR . $items->getSubPathname();
-        if ($item->isDir()) {
-            if (!is_dir($target)) {
-                mkdir($target, 0777, true);
+        if ($item->isLink()) {
+            $linkTarget = $item->getRealPath();
+            if ($linkTarget === false) {
+                throw new RuntimeException('Broken symlink in staged sources: ' . $item->getPathname());
             }
-        } else {
-            copy($item->getPathname(), $target);
+            if (is_dir($linkTarget)) {
+                copyDirectory($linkTarget, $target);
+            } elseif (!copy($linkTarget, $target)) {
+                throw new RuntimeException('Could not copy ' . $item->getPathname() . ' to ' . $target);
+            }
+        } elseif ($item->isDir()) {
+            if (!is_dir($target) && !mkdir($target, 0750, true)) {
+                throw new RuntimeException('Could not create directory ' . $target);
+            }
+        } elseif (!copy($item->getPathname(), $target)) {
+            throw new RuntimeException('Could not copy ' . $item->getPathname() . ' to ' . $target);
         }
     }
 }
@@ -85,6 +98,11 @@ function copyDirectory($source, $destination)
  */
 function removeDirectory($path)
 {
+    if (is_link($path)) {
+        unlink($path);
+
+        return;
+    }
     if (!is_dir($path)) {
         return;
     }
@@ -93,7 +111,9 @@ function removeDirectory($path)
         RecursiveIteratorIterator::CHILD_FIRST
     );
     foreach ($items as $item) {
-        if ($item->isDir()) {
+        if ($item->isLink()) {
+            unlink($item->getPathname());
+        } elseif ($item->isDir()) {
             rmdir($item->getPathname());
         } else {
             unlink($item->getPathname());

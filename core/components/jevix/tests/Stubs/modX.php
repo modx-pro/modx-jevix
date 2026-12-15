@@ -9,8 +9,12 @@
 if (!class_exists('xPDO')) {
     class xPDO
     {
-        const LOG_LEVEL_INFO = 2;
+        // Values mirror the real xPDO constants.
+        const LOG_LEVEL_FATAL = 0;
         const LOG_LEVEL_ERROR = 1;
+        const LOG_LEVEL_WARN = 2;
+        const LOG_LEVEL_INFO = 3;
+        const LOG_LEVEL_DEBUG = 4;
     }
 }
 
@@ -21,18 +25,32 @@ if (!class_exists('FakeLexicon')) {
         public $loaded = [];
 
         /** @var array<string, string> */
-        private $entries = [
-            'jevix_could_not_load' => 'Could not load Jevix class!',
-        ];
+        private $entries = [];
+
+        public function __construct()
+        {
+            // Load the real English lexicon entries, so tests cannot go
+            // green against strings that do not ship with the package.
+            $langFile = dirname(__DIR__, 2) . '/lexicon/en/default.inc.php';
+            if (is_file($langFile)) {
+                $_lang = [];
+                include $langFile;
+                $this->entries = $_lang;
+            }
+        }
 
         public function load($topic)
         {
             $this->loaded[] = $topic;
         }
 
-        public function get($key, $params = null)
+        /**
+         * Mirror modLexicon::process(): returns the entry, or the key
+         * itself when it is missing from the lexicon.
+         */
+        public function process($key, $params = [], $language = '')
         {
-            return isset($this->entries[$key]) ? $this->entries[$key] : '';
+            return isset($this->entries[$key]) ? $this->entries[$key] : $key;
         }
     }
 }
@@ -47,7 +65,7 @@ if (!class_exists('modX')) {
         public $logs = [];
 
         /** @var int */
-        private $logLevel = 5;
+        private $logLevel = self::LOG_LEVEL_DEBUG;
 
         /** @var bool What loadClass() should return (failure-path tests). */
         public $loadClassResult = true;

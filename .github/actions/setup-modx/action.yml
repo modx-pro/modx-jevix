@@ -1,0 +1,60 @@
+name: Setup MODX
+description: Download a MODX Revolution release archive (sha256-pinned) and CLI-install it into ./modx
+
+inputs:
+  modx-version:
+    description: MODX release version, e.g. 2.8.8
+    required: true
+  modx-sha256:
+    description: Expected SHA256 of modx-<version>-pl.zip
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Download MODX ${{ inputs.modx-version }}-pl
+      shell: bash
+      run: |
+        curl -fsSL -o modx.zip https://modx.s3.amazonaws.com/releases/${{ inputs.modx-version }}/modx-${{ inputs.modx-version }}-pl.zip
+        echo "${{ inputs.modx-sha256 }}  modx.zip" | sha256sum -c -
+        unzip -q modx.zip
+        mv modx-${{ inputs.modx-version }}-pl modx
+        rm modx.zip
+
+    - name: Install MODX (CLI)
+      shell: bash
+      working-directory: modx
+      run: |
+        MODX_ROOT="${GITHUB_WORKSPACE}/modx"
+        cat > setup/config.xml <<XML
+        <modx>
+          <database_type>mysql</database_type>
+          <database_server>127.0.0.1</database_server>
+          <database>modx</database>
+          <database_user>root</database_user>
+          <database_password>root</database_password>
+          <database_connection_charset>utf8mb4</database_connection_charset>
+          <database_charset>utf8mb4</database_charset>
+          <database_collation>utf8mb4_unicode_ci</database_collation>
+          <table_prefix>modx_</table_prefix>
+          <https_port>443</https_port>
+          <http_host>localhost</http_host>
+          <inplace>0</inplace>
+          <unpacked>0</unpacked>
+          <language>en</language>
+          <cmsadmin>admin</cmsadmin>
+          <cmspassword>AdminAdmin1</cmspassword>
+          <cmsadminemail>admin@example.com</cmsadminemail>
+          <core_path>${MODX_ROOT}/core/</core_path>
+          <context_mgr_path>${MODX_ROOT}/manager/</context_mgr_path>
+          <context_mgr_url>/manager/</context_mgr_url>
+          <context_connectors_path>${MODX_ROOT}/connectors/</context_connectors_path>
+          <context_connectors_url>/connectors/</context_connectors_url>
+          <context_web_path>${MODX_ROOT}/</context_web_path>
+          <context_web_url>/</context_web_url>
+          <remove_setup_directory>0</remove_setup_directory>
+        </modx>
+        XML
+        sed -i 's/^[[:space:]]*//' setup/config.xml
+        php setup/index.php --installmode=new --config="${MODX_ROOT}/setup/config.xml"
+        test -f core/config/config.inc.php
