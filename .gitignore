@@ -1,4 +1,5 @@
 core/components/jevix/vendor/
 config.core.php
 .gitignore
-.ideacore/components/jevix/.phpunit.result.cache
+.idea
+core/components/jevix/.phpunit.result.cache
